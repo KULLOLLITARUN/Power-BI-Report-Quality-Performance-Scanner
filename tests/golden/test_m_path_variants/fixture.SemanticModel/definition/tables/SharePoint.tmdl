@@ -1,0 +1,11 @@
+table SharePoint
+	column Id = 1
+		dataType: int64
+
+	partition SharePoint-Partition = m
+		mode: import
+		source =
+			let
+				Source = SharePoint.Files("https://contoso.sharepoint.com/sites/x", [ApiVersion = 15])
+			in
+				Source

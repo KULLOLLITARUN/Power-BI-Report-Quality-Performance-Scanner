@@ -1,0 +1,11 @@
+table ParamPath
+	column Id = 1
+		dataType: int64
+
+	partition ParamPath-Partition = m
+		mode: import
+		source =
+			let
+				Source = Csv.Document(File.Contents(DataFolder & "\orders.csv"))
+			in
+				Source

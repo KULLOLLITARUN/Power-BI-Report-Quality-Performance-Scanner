@@ -1,6 +1,7 @@
 """Comprehensive unit test suite for PBIP Sentinel MCP Server."""
 from __future__ import annotations
 
+from pbiscan.rules.catalog import RULES_BY_ID
 import json
 import os
 from pathlib import Path
@@ -39,7 +40,7 @@ class TestMcpResources:
         catalog_raw = get_rules_catalog_json()
         data = json.loads(catalog_raw)
         assert "rules" in data
-        assert data["total_rules"] == 15
+        assert data["total_rules"] == len(RULES_BY_ID)
         assert "MODEL_BIDIRECTIONAL" in data["rules"]
         assert "DAX_UNUSED_MEASURE" in data["rules"]
         assert "REPORT_VISUAL_BLOAT" in data["rules"]
@@ -64,7 +65,7 @@ class TestMcpResources:
         data = json.loads(detail_raw)
         assert "error" in data
         assert "available_rules" in data
-        assert len(data["available_rules"]) == 15
+        assert len(data["available_rules"]) == len(RULES_BY_ID)
 
 
 class TestMcpPrompts:

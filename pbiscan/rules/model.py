@@ -194,8 +194,13 @@ def check_fact_to_fact(report: CanonicalReport) -> list[RuleFinding]:
 # M006 — Hardcoded local data source in Power Query (M) partition
 # ---------------------------------------------------------------------------
 
+# A quoted path that only exists on one machine: a drive letter on any drive (C:\..., D:/...,
+# a mapped Z:\...), or a /Users, /home or /Volumes path. A bare drive ("C:\") or a URL is not
+# enough. The fixer (remediation/patchers/datasource.py) keeps its own, narrower pattern: it
+# only rewrites paths under a user-profile folder, so a flagged path it does not recognise
+# gets no automatic fix. Mirrored by LOCAL_PATH_PATTERN in studio-ui/src/engine/clientScanner.ts.
 _LOCAL_USER_PATH_PATTERN = re.compile(
-    r'["\'](?:[a-zA-Z]:[\\/](?:users|documents|desktop|downloads|temp|tmp)[^"\']*|(?:/users/|/home/)[^"\']*)["\']',
+    r'["\'](?:[a-zA-Z]:[\\/][^"\']+|(?:/users/|/home/|/volumes/)[^"\']*)["\']',
     re.IGNORECASE,
 )
 
@@ -220,6 +225,51 @@ def check_hardcoded_data_sources(report: CanonicalReport) -> list[RuleFinding]:
                 location=f"Table: {table.name}",
             ))
 
+    return findings
+
+
+# ---------------------------------------------------------------------------
+# M008 — Network share or local server in Power Query (M) partition
+# ---------------------------------------------------------------------------
+
+# A UNC path in an M text literal: "\\server\share\file.csv". M text has no backslash escapes.
+_UNC_PATH_PATTERN = re.compile(r'"\\\\[^\\/"\s]+[\\/][^"]*"')
+# The first argument of a database connector naming this machine: localhost, 127.0.0.1,
+# (local), "." or (localdb), optionally with an instance (\SQLEXPRESS) or a port (,1433 / :5432).
+_LOCAL_SERVER_PATTERN = re.compile(
+    r'\b(?:Sql\.Databases?|PostgreSQL\.Database|MySQL\.Database|Oracle\.Database|'
+    r'AnalysisServices\.Databases?)\s*\(\s*'
+    r'"(?:localhost|127\.0\.0\.1|\(local\)|\.|\(localdb\))(?:[\\,:][^"]*)?"',
+    re.IGNORECASE,
+)
+_MAX_NAMED_SOURCES = 3
+
+
+def check_local_or_network_sources(report: CanonicalReport) -> list[RuleFinding]:
+    """M008 — Detect network share paths and local database servers in M partition sources.
+
+    Both work on the author's machine, but a refresh in the Power BI service needs an
+    on-premises data gateway that can reach the share or that is the server itself.
+    That is a valid setup, so this is advisory.
+
+    Confidence: 70%.
+    """
+    findings: list[RuleFinding] = []
+    for table in report.model.tables:
+        source_expr = table.partition_source or ""
+        if not source_expr:
+            continue
+        found = [m.group(0) for m in _UNC_PATH_PATTERN.finditer(source_expr)]
+        found += [m.group(0).split("(", 1)[1].strip() for m in _LOCAL_SERVER_PATTERN.finditer(source_expr)]
+        if not found:
+            continue
+        shown = ", ".join(found[:_MAX_NAMED_SOURCES])
+        more = f" and {len(found) - _MAX_NAMED_SOURCES} more" if len(found) > _MAX_NAMED_SOURCES else ""
+        findings.append(new_finding(
+            "M_LOCAL_OR_NETWORK_SOURCE",
+            evidence=f"Table '{table.name}' reads from a network share or local server: {shown}{more}",
+            location=f"Table: {table.name}",
+        ))
     return findings
 
 
@@ -260,4 +310,5 @@ MODEL_RULES = [
     check_fact_to_fact,
     check_hardcoded_data_sources,
     check_auto_datetime_bloat,
+    check_local_or_network_sources,
 ]

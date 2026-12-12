@@ -30,6 +30,7 @@ RULE_CATALOG: tuple[RuleSpec, ...] = (
     RuleSpec("M005", "MODEL_FACT_TO_FACT", "model", "ADVISORY", 60),
     RuleSpec("M006", "M_HARDCODED_DATA_SOURCE", "model", "HIGH", 95),
     RuleSpec("M007", "MODEL_AUTO_DATETIME_BLOAT", "model", "MEDIUM", 100),
+    RuleSpec("M008", "M_LOCAL_OR_NETWORK_SOURCE", "model", "ADVISORY", 70),
     RuleSpec("D001", "DAX_SUSPICIOUS_PATTERN", "dax", "ADVISORY", 65),
     RuleSpec("D002", "DAX_EXCESSIVE_CALC_COLUMNS", "dax", "MEDIUM", 100),
     RuleSpec("D003", "DAX_DUPLICATE_MEASURE", "dax", "MEDIUM", 90),
