@@ -24,6 +24,26 @@ def bracket_names(expression: str) -> list[str]:
     return [raw.replace("]]", "]") for raw in _BRACKET_NAME.findall(expression)]
 
 
+# An optional table qualifier ('Quoted Table' or Plain_Table) directly before a [Name].
+_QUALIFIED_REF = re.compile(
+    r"(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_]*))?\[((?:[^\]]|\]\])+)\]"
+)
+
+
+def bracket_refs(expression: str) -> list[tuple[str | None, str]]:
+    """Every `[Name]` with the table written in front of it, as (table or None, name).
+
+    `Sales[Amount]` gives ("Sales", "Amount"), `'My Table'[X]` gives ("My Table", "X"), and a
+    bare `[Total]` gives (None, "Total"). Escapes (`''` in a table, `]]` in a name) are undone.
+    Mirrored by bracketRefs in studio-ui/src/engine/daxGraph.ts.
+    """
+    refs: list[tuple[str | None, str]] = []
+    for quoted, plain, raw in _QUALIFIED_REF.findall(expression):
+        table = quoted.replace("''", "'") if quoted else (plain or None)
+        refs.append((table, raw.replace("]]", "]")))
+    return refs
+
+
 @dataclass
 class DaxNode:
     """A single measure or calculated column as a graph node."""
@@ -146,10 +166,10 @@ def build_dax_graph(dax_dict: DaxDictionary) -> DaxDependencyGraph:
 
     # 2. Extract edges via [Name] matching in expressions
     for m in dax_dict.measures:
-        _extract_edges_for_expr(m.name, m.expression, name_lookup, edges, reverse_edges)
+        _extract_edges_for_expr(m.name, m.expression, name_lookup, nodes, edges, reverse_edges)
 
     for cc in dax_dict.calculated_columns:
-        _extract_edges_for_expr(cc.name, cc.expression, name_lookup, edges, reverse_edges)
+        _extract_edges_for_expr(cc.name, cc.expression, name_lookup, nodes, edges, reverse_edges)
 
     return DaxDependencyGraph(nodes=nodes, edges=edges, reverse_edges=reverse_edges)
 
@@ -158,18 +178,22 @@ def _extract_edges_for_expr(
     source_name: str,
     expression: str,
     name_lookup: dict[str, str],
+    nodes: dict[str, DaxNode],
     edges: dict[str, set[str]],
     reverse_edges: dict[str, set[str]],
 ) -> None:
     if not expression:
         return
 
-    # Extract all bracketed identifiers [Identifier]
-    for raw_ref in bracket_names(expression):
-        ref_clean = raw_ref.strip()
-        ref_lower = ref_clean.lower()
+    # Extract all bracketed identifiers [Identifier]. `Table[Name]` can only mean the object
+    # called Name in that table; a column of another table that shares the name is not a link.
+    for table, raw_ref in bracket_refs(expression):
+        ref_lower = raw_ref.strip().lower()
         if ref_lower in name_lookup:
             target_name = name_lookup[ref_lower]
+            target_table = nodes[target_name].table
+            if table and target_table and table.lower() != target_table.lower():
+                continue
             if target_name != source_name:
                 edges[source_name].add(target_name)
                 reverse_edges[target_name].add(source_name)

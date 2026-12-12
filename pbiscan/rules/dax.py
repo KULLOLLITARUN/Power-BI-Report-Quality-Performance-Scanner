@@ -213,26 +213,42 @@ def check_excessive_calc_columns(
 # D003 — Duplicate measure logic
 # ---------------------------------------------------------------------------
 
+# Quoted names and "text" literals, in the order they appear. Only the literals matter here;
+# matching the names too keeps a quote inside 'Table "x"' or [Col "x"] from starting a literal.
+_QUOTED_TOKEN = re.compile(r"'(?:[^']|'')*'|\[(?:[^\]]|\]\])*\]|\"(?:[^\"]|\"\")*\"")
+
+
 def _normalise_expression(expr: str) -> str:
     """Normalise a DAX expression for duplicate detection.
 
     Normalisation steps:
-      1. Strip single-line comments (-- ...)
-      2. Strip block comments (/* ... */)
-      3. Collapse all whitespace to single spaces
-      4. Strip spaces around ( ) [ ] to make formatting-only diffs identical
-      5. Lowercase
+      1. Strip single-line comments (-- ...) and block comments (/* ... */)
+      2. Collapse all whitespace to single spaces
+      3. Strip spaces around ( ) [ ] to make formatting-only diffs identical
+      4. Lowercase (DAX names and keywords are case-insensitive)
+
+    The text inside "text" literals is kept as written: "ABC" and "abc" are different values.
     """
     # Strip comments (string-aware, so "https://x" keeps its //)
     expr = strip_dax_comments(expr)
-    # Collapse whitespace
+    # Park each "text" literal behind a placeholder so the steps below cannot change it.
+    literals: list[str] = []
+
+    def park(match: re.Match[str]) -> str:
+        token = match.group(0)
+        if not token.startswith('"'):
+            return token
+        literals.append(token)
+        return f"\x00{len(literals) - 1}\x00"
+
+    expr = _QUOTED_TOKEN.sub(park, expr)
     expr = re.sub(r"\s+", " ", expr).strip()
-    # Remove spaces immediately after ( and [ and before ) and ]
     expr = re.sub(r"\(\s+", "(", expr)
     expr = re.sub(r"\s+\)", ")", expr)
     expr = re.sub(r"\[\s+", "[", expr)
     expr = re.sub(r"\s+\]", "]", expr)
-    return expr.lower()
+    expr = expr.lower()
+    return re.sub(r"\x00(\d+)\x00", lambda m: literals[int(m.group(1))], expr)
 
 
 # Normalised expressions this short are constants; the Studio scanner uses the same cutoff.

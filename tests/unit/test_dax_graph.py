@@ -112,3 +112,56 @@ class TestDaxDependencyGraph:
         assert "GrossPrice" in graph.nodes
         assert graph.nodes["GrossPrice"].kind == "calculated_column"
         assert graph.references("Total Gross") == {"GrossPrice"}
+
+
+class TestQualifiedReferences:
+    """`Table[Name]` names a column (or a measure of that table), never a measure elsewhere."""
+
+    def test_column_in_other_table_is_not_a_measure_reference(self):
+        sales = Measure(name="Sales", table="Fact", expression="SUM(Fact[Amount])")
+        total = Measure(name="Total", table="Fact", expression="SUM(Dim[Sales])")
+        graph = build_dax_graph(DaxDictionary(measures=[sales, total]))
+        assert graph.references("Total") == set()
+        assert graph.referenced_by("Sales") == set()
+
+    def test_quoted_table_column_is_not_a_measure_reference(self):
+        sales = Measure(name="Sales", table="Fact", expression="SUM(Fact[Amount])")
+        total = Measure(name="Total", table="Fact", expression="SUM('My Dim'[Sales])")
+        graph = build_dax_graph(DaxDictionary(measures=[sales, total]))
+        assert graph.references("Total") == set()
+
+    def test_qualified_reference_to_measure_in_its_own_table_is_kept(self):
+        sales = Measure(name="Sales", table="Fact", expression="SUM(Fact[Amount])")
+        total = Measure(name="Total", table="Fact", expression="Fact[Sales] * 2")
+        graph = build_dax_graph(DaxDictionary(measures=[sales, total]))
+        assert graph.references("Total") == {"Sales"}
+
+    def test_qualified_reference_matches_table_case_insensitively(self):
+        sales = Measure(name="Sales", table="Fact", expression="SUM(Fact[Amount])")
+        total = Measure(name="Total", table="Fact", expression="'fact'[Sales] * 2")
+        graph = build_dax_graph(DaxDictionary(measures=[sales, total]))
+        assert graph.references("Total") == {"Sales"}
+
+    def test_unqualified_reference_is_still_a_measure_reference(self):
+        sales = Measure(name="Sales", table="Fact", expression="SUM(Fact[Amount])")
+        total = Measure(name="Total", table="Dim", expression="[Sales] * 2")
+        graph = build_dax_graph(DaxDictionary(measures=[sales, total]))
+        assert graph.references("Total") == {"Sales"}
+
+
+class TestDuplicateNormalisation:
+    def test_text_literals_keep_their_case(self):
+        from pbiscan.rules.dax import _normalise_expression as norm
+        assert norm('IF([x]="ABC",1,0)') != norm('IF([x]="abc",1,0)')
+
+    def test_text_literals_keep_their_spacing(self):
+        from pbiscan.rules.dax import _normalise_expression as norm
+        assert norm('IF([x]="a  b",1,0)') != norm('IF([x]="a b",1,0)')
+
+    def test_names_keywords_and_layout_are_still_ignored(self):
+        from pbiscan.rules.dax import _normalise_expression as norm
+        assert norm('if( [X]="ABC",1,0 )') == norm('IF([x]="ABC",1,0)')
+
+    def test_quote_inside_a_name_does_not_start_a_literal(self):
+        from pbiscan.rules.dax import _normalise_expression as norm
+        assert norm('SUM(\'T "x"\'[A]) + "Q"') == norm('sum(\'t "x"\'[a]) + "Q"')

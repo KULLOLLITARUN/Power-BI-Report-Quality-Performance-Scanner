@@ -167,16 +167,25 @@ export function looksLikeDimensionName(name: string): boolean {
   return nameWords(name).some((w) => w.startsWith('dim') || DIMENSION_WORDS.has(w));
 }
 
-/** Mirrors pbiscan.rules.dax._normalise_expression. */
+const QUOTED_TOKEN = /'(?:[^']|'')*'|\[(?:[^\]]|\]\])*\]|"(?:[^"]|"")*"/g;
+
+/** Mirrors pbiscan.rules.dax._normalise_expression: "text" literals keep their case and spacing. */
 export function normalizeDaxExpression(expr: string): string {
-  return stripDaxComments(expr)
+  const literals: string[] = [];
+  const parked = stripDaxComments(expr).replace(QUOTED_TOKEN, (token) => {
+    if (!token.startsWith('"')) return token;
+    literals.push(token);
+    return `\u0000${literals.length - 1}\u0000`;
+  });
+  return parked
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/\(\s+/g, '(')
     .replace(/\s+\)/g, ')')
     .replace(/\[\s+/g, '[')
     .replace(/\s+\]/g, ']')
-    .toLowerCase();
+    .toLowerCase()
+    .replace(/\u0000(\d+)\u0000/g, (_m, i) => literals[Number(i)]);
 }
 
 /** Files of the one project a dropped folder means, the way Power BI finds it. Mirrors

@@ -108,6 +108,19 @@ export function bracketNames(expression: string): string[] {
   return [...expression.matchAll(/\[((?:[^\]]|\]\])+)\]/g)].map((m) => m[1].replace(/\]\]/g, ']'));
 }
 
+/**
+ * Every [Name] with the table written in front of it, as { table, name } (table is null for a
+ * bare [Name]). `Sales[Amount]` -> Sales, `'My Table'[X]` -> My Table. Mirrors
+ * pbiscan.canonical.dax_graph.bracket_refs.
+ */
+export function bracketRefs(expression: string): { table: string | null; name: string }[] {
+  const re = /(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_]*))?\[((?:[^\]]|\]\])+)\]/g;
+  return [...expression.matchAll(re)].map((m) => ({
+    table: m[1] ? m[1].replace(/''/g, "'") : (m[2] ?? null),
+    name: m[3].replace(/\]\]/g, ']'),
+  }));
+}
+
 export function buildDaxGraph(measures: DaxObject[], calcColumns: DaxObject[]): DaxDependencyGraph {
   const graph = new DaxDependencyGraph();
 
@@ -127,9 +140,12 @@ export function buildDaxGraph(measures: DaxObject[], calcColumns: DaxObject[]): 
 
   const extractEdges = (sourceName: string, expression: string) => {
     if (!expression) return;
-    for (const name of bracketNames(expression)) {
+    for (const { table, name } of bracketRefs(expression)) {
       const refClean = name.trim();
       const targetName = nameLookup.get(refClean.toLowerCase());
+      // `Table[Name]` is the object called Name in that table; a same-named column elsewhere is no link.
+      const targetTable = targetName ? graph.nodes.get(targetName)!.table : '';
+      if (table && targetTable && table.toLowerCase() !== targetTable.toLowerCase()) continue;
       if (targetName && targetName !== sourceName) {
         graph.edges.get(sourceName)!.add(targetName);
         graph.reverseEdges.get(targetName)!.add(sourceName);
