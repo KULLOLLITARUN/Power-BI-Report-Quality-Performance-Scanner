@@ -71,3 +71,34 @@ pytest
 - Ensure `pytest` passes with 100% success.
 - Follow PEP 8 conventions and maintain strict type annotations where applicable.
 - Keep PRs focused on a single feature, bugfix, or rule addition.
+
+---
+
+## Releasing
+
+Releases go to PyPI from GitHub Actions (`.github/workflows/publish.yml`) using PyPI Trusted
+Publishing, so no API token is stored in the repository.
+
+**One-time setup** (needs the PyPI project owner):
+
+1. On [pypi.org](https://pypi.org/manage/account/publishing/), add a *pending publisher*:
+   project `pbiscan`, owner `KULLOLLITARUN`, repository `Power-BI-Report-Quality-Performance-Scanner`,
+   workflow `publish.yml`, environment `pypi`. Repeat on [test.pypi.org](https://test.pypi.org/manage/account/publishing/)
+   with environment `testpypi`.
+2. In the GitHub repository settings, create the environments `pypi` and `testpypi`. Add required
+   reviewers to `pypi` if you want a person to approve every release.
+3. The old `PYPI_API_TOKEN` secret is no longer used and can be deleted.
+
+**Each release:**
+
+1. Set the same new version in `pyproject.toml` and `pbiscan/__init__.py` (a unit test fails if they differ),
+   and move the `[Unreleased]` entries in `CHANGELOG.md` under the new version.
+2. Optional dry run: in the Actions tab, run *Publish to PyPI* by hand with target `testpypi`, then try
+   `pip install -i https://test.pypi.org/simple/ pbiscan`.
+3. Publish a GitHub release whose tag is the version (`v1.12.0` or `1.12.0`). The workflow builds the
+   package, checks the tag against `pyproject.toml`, installs the wheel in a clean environment and scans
+   a fixture with it, and only then uploads. A tag that does not match stops the release.
+
+PyPI never lets you replace a published version, so a mistake means a new version number.
+Build locally from a fresh checkout (`python -m build`); a leftover `build/` folder in the repository root
+makes Python import it instead of the build tool.
