@@ -1,0 +1,11 @@
+table LocalPort
+	column Id = 1
+		dataType: int64
+
+	partition LocalPort-Partition = m
+		mode: import
+		source =
+			let
+				Source = PostgreSQL.Database("127.0.0.1:5432", "sales")
+			in
+				Source

@@ -1,0 +1,18 @@
+model Model
+	culture: en-US
+	defaultPowerBIDataSourceVersion: powerBI_V3
+
+ref table OtherDrive
+ref table ForwardSlash
+ref table MacVolume
+ref table NetworkShare
+ref table LocalSql
+ref table LocalInstance
+ref table LocalPort
+ref table Cloud
+ref table SharePoint
+ref table ParamPath
+ref table ProdSql
+ref table LookalikeSql
+ref table BareDrive
+ref table TimeFormat

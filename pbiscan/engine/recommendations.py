@@ -76,8 +76,9 @@ RECOMMENDATIONS: dict[str, dict[str, str]] = {
             "Without a proper date table, Power BI cannot use optimised "
             "time-intelligence functions correctly. Auto date/time may be "
             "active, which increases model size and can produce unexpected "
-            "hierarchy behaviour. This is a structural signal — actual impact "
-            "depends on report requirements."
+            "hierarchy behaviour. pbiscan reads only the model file, so this "
+            "is a guess from table names and column categories, not a check of "
+            "your data. Actual impact depends on report requirements."
         ),
         "recommendation": (
             "Review whether the model contains a dedicated date dimension "
@@ -98,8 +99,9 @@ RECOMMENDATIONS: dict[str, dict[str, str]] = {
         "impact": (
             "High-cardinality text columns can significantly increase the "
             "VertiPaq dictionary size and overall model memory footprint. "
-            "This is a static structural signal only — actual memory impact "
-            "can only be confirmed through runtime VertiPaq analysis."
+            "pbiscan reads only the model file, so this is a guess from the "
+            "column's type and properties, not a count of its distinct values. "
+            "Confirm the real memory cost with VertiPaq Analyzer or DAX Studio."
         ),
         "recommendation": (
             "Review whether this column needs to be imported into the model. "
@@ -107,6 +109,30 @@ RECOMMENDATIONS: dict[str, dict[str, str]] = {
             "it from the import query. If it must be present, evaluate whether "
             "the data type can be changed to an integer surrogate key, which "
             "compresses significantly better than strings."
+        ),
+    },
+
+    "M_LOCAL_OR_NETWORK_SOURCE": {
+        "title": "Network share or local server in a data source",
+        "issue": (
+            "A table partition expression reads from a network share (a "
+            "UNC path, such as one starting with two backslashes and a server name) or from a database server on this machine "
+            "(localhost, 127.0.0.1, (local) or .)."
+        ),
+        "impact": (
+            "These sources work on the author's machine, but a refresh in the "
+            "Power BI service needs an on-premises data gateway that can reach "
+            "the share, or that runs on the server itself. Without one, "
+            "scheduled refresh fails. Confidence is 70% because a gateway "
+            "setup makes both valid."
+        ),
+        "recommendation": (
+            "Check that the gateway for this dataset can reach the share or "
+            "server. If the data should not depend on a gateway, move it to a "
+            "cloud source such as SharePoint, OneDrive or a hosted database. "
+            "Use a parameter for the server or path so each environment can "
+            "set its own, and suppress this finding where the gateway is "
+            "intended."
         ),
     },
 

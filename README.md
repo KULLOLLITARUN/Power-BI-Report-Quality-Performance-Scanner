@@ -12,7 +12,7 @@
 
 ## What it does
 
-- **Scans** a `.pbip` project against 15 rules for the model, DAX and report layout, and gives a health score from 0 to 100.
+- **Scans** a `.pbip` project against 16 rules for the model, DAX and report layout, and gives a health score from 0 to 100.
 - **Gates CI.** Fail a build when the score drops or a severity appears. Output as HTML, JSON, SARIF (GitHub Code Scanning) or JUnit XML.
 - **Fixes** four kinds of finding with a reviewable plan, a sandbox check and a backup (`pbiscan fix`).
 - **Compares** two scans and reports what is new, resolved or worse (`pbiscan diff`).
@@ -52,8 +52,9 @@ You can pass either the `.pbip` file or the project folder. If a folder holds se
 | `MODEL_NO_DATE_TABLE` | Warning | 70% | No table is marked as a date table, and none is named like a calendar. |
 | `MODEL_HIGH_CARDINALITY` | Advisory | 87% | Columns likely to have very many distinct values, which inflate memory. |
 | `MODEL_FACT_TO_FACT` | Advisory | 60% | A many-to-many or one-to-one link between two tables that both hold measures. |
-| `M_HARDCODED_DATA_SOURCE` | High | 95% | File paths such as `C:\Users\...` in Power Query, which break scheduled refresh. |
+| `M_HARDCODED_DATA_SOURCE` | High | 95% | File paths that exist only on one machine, such as `C:\Users\...`, `D:\Data\...` or `/Volumes/...`, in Power Query. They break scheduled refresh. |
 | `MODEL_AUTO_DATETIME_BLOAT` | Medium | 100% | Hidden `LocalDateTable_*` tables created by Auto Date/Time. |
+| `M_LOCAL_OR_NETWORK_SOURCE` | Advisory | 70% | A network share (`\\server\share`) or a database server on this machine (`localhost`, `(local)`, `.`) in Power Query. Refresh in the service needs a gateway that can reach it. |
 | `DAX_SUSPICIOUS_PATTERN` | Advisory | 65% | Patterns worth a second look, such as `FILTER(ALL(...))` and nested `CALCULATE`. |
 | `DAX_EXCESSIVE_CALC_COLUMNS` | Medium | 100% | Tables with many calculated columns. |
 | `DAX_DUPLICATE_MEASURE` | Medium | 90% | Measures with the same formula. |
