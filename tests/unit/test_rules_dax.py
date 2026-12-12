@@ -304,4 +304,4 @@ class TestCheckUnusedMeasures:
 # Registry test
 # ---------------------------------------------------------------------------
 def test_dax_rules_registry():
-    assert len(DAX_RULES) == 4
+    assert len(DAX_RULES) == 5

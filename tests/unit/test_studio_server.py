@@ -1,5 +1,6 @@
 """Unit, integration, and hardening tests for pbiscan Studio FastAPI server endpoints."""
 
+from pbiscan.rules.catalog import RULES_BY_ID
 from pathlib import Path
 import json
 import os
@@ -333,7 +334,7 @@ class TestAgentMcpIntegrationApi:
         resp = client.get("/api/mcp/rules")
         assert resp.status_code == 200
         data = resp.json()
-        assert data["total_rules"] == 15
+        assert data["total_rules"] == len(RULES_BY_ID)
         assert "MODEL_BIDIRECTIONAL" in data["rules"]
         assert "DAX_UNUSED_MEASURE" in data["rules"]
 

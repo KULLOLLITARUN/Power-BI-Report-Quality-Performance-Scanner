@@ -31,6 +31,7 @@ from pbiscan.rules.dax import (
     check_excessive_calc_columns,
     check_duplicate_measures,
     check_unused_measures,
+    check_iferror_usage,
 )
 from pbiscan.rules.model import MODEL_RULES
 from pbiscan.rules.report import (
@@ -364,6 +365,7 @@ class ScanService:
         findings.extend(check_excessive_calc_columns(report, threshold=max_calc))          # D002
         findings.extend(check_duplicate_measures(report))                                  # D003
         findings.extend(check_unused_measures(report))                                     # D004
+        findings.extend(check_iferror_usage(report))                                       # D005
 
         findings.extend(check_visual_bloat(report, max_visuals=max_visuals))              # R001
         findings.extend(check_slicer_bloat(report, max_slicers=max_slicers))              # R002

@@ -375,6 +375,39 @@ def check_unused_measures(report: CanonicalReport) -> list[RuleFinding]:
 
 
 # ---------------------------------------------------------------------------
+# D005 — IFERROR / ISERROR
+# ---------------------------------------------------------------------------
+
+_ERROR_FUNCTION_CALL = re.compile(r"\b(IFERROR|ISERROR)\s*\(", re.IGNORECASE)
+
+
+def check_iferror_usage(report: CanonicalReport) -> list[RuleFinding]:
+    """D005 — Detect IFERROR() and ISERROR() calls in measure expressions.
+
+    Both force the engine to evaluate its argument and then test it for an error,
+    which can slow a measure down, and they also hide errors that point at bad
+    data or logic. A targeted test such as DIVIDE() or ISBLANK() is usually better.
+
+    Confidence: 90% (the call is certain; whether it is avoidable is a judgement).
+    Calls in comments, text literals and names are ignored.
+    """
+    findings: list[RuleFinding] = []
+    for measure in report.dax.measures:
+        code = _walk_dax(measure.expression, drop_comments=True, blank="all")
+        functions = sorted({m.group(1).upper() for m in _ERROR_FUNCTION_CALL.finditer(code)})
+        if functions:
+            findings.append(new_finding(
+                "DAX_IFERROR_USAGE",
+                evidence=(
+                    f"Measure '{measure.name}' [{measure.table}]: "
+                    f"uses {', '.join(functions)}()"
+                ),
+                location=f"Measure: {measure.name}",
+            ))
+    return findings
+
+
+# ---------------------------------------------------------------------------
 # Rule registry
 # ---------------------------------------------------------------------------
 
@@ -383,4 +416,5 @@ DAX_RULES = [
     check_excessive_calc_columns,
     check_duplicate_measures,
     check_unused_measures,
+    check_iferror_usage,
 ]

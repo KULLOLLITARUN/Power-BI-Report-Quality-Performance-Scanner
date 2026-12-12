@@ -685,6 +685,24 @@ export function parseDroppedPbip(files: DroppedFile[], projectName: string = "up
     }
   }
 
+  // D005: IFERROR / ISERROR (mirrors pbiscan.rules.dax.check_iferror_usage; calls inside
+  // comments, text literals and names are ignored, one finding per measure.)
+  for (const m of measures) {
+    const code = walkDax(m.expression, true, 'all');
+    const functions = [...new Set([...code.matchAll(/\b(IFERROR|ISERROR)\s*\(/gi)].map((x) => x[1].toUpperCase()))].sort();
+    if (functions.length) {
+      findings.push({
+        ...ruleMeta('DAX_IFERROR_USAGE'),
+        title: 'IFERROR or ISERROR used in a measure',
+        issue: 'A measure calls IFERROR() or ISERROR() to catch an error.',
+        evidence: `Measure '${m.name}' [${m.table}]: uses ${functions.join(', ')}()`,
+        impact: 'These functions can slow a measure down and hide errors that point at bad data or wrong logic.',
+        recommendation: 'Test for the specific case instead, for example DIVIDE() for division or ISBLANK() for missing values.',
+        location: `Measure: ${m.name}`,
+      });
+    }
+  }
+
   // R001 & R002: Visual & Slicer Bloat (hidden pages excluded, mirrors
   // pbiscan.rules.report — both check_visual_bloat and check_slicer_bloat skip
   // pages where visibility != 0)
@@ -1661,6 +1679,7 @@ export const RULE_CATALOG: Record<string, RuleMeta> = {
   DAX_EXCESSIVE_CALC_COLUMNS: { category: 'dax', severity: 'MEDIUM', confidence: 100 },
   DAX_DUPLICATE_MEASURE: { category: 'dax', severity: 'MEDIUM', confidence: 90 },
   DAX_UNUSED_MEASURE: { category: 'dax', severity: 'ADVISORY', confidence: 95 },
+  DAX_IFERROR_USAGE: { category: 'dax', severity: 'ADVISORY', confidence: 90 },
   REPORT_VISUAL_BLOAT: { category: 'report', severity: 'MEDIUM', confidence: 100 },
   REPORT_SLICER_BLOAT: { category: 'report', severity: 'MEDIUM', confidence: 100 },
   REPORT_MISSING_MEASURE: { category: 'report', severity: 'MEDIUM', confidence: 90 },

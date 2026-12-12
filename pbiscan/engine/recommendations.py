@@ -230,6 +230,26 @@ RECOMMENDATIONS: dict[str, dict[str, str]] = {
         ),
     },
 
+    "DAX_IFERROR_USAGE": {
+        "title": "IFERROR or ISERROR used in a measure",
+        "issue": (
+            "A measure calls IFERROR() or ISERROR() to catch an error."
+        ),
+        "impact": (
+            "These functions make the engine evaluate their argument and then "
+            "check it for an error, which can slow a measure down on large "
+            "tables. They also hide errors that may point at bad data or wrong "
+            "logic. Confidence is 90% because some uses, such as guarding a "
+            "conversion, are intentional."
+        ),
+        "recommendation": (
+            "Test for the specific case instead. Use DIVIDE() for division, "
+            "ISBLANK() or an IF() on the input for missing values, and "
+            "fix the cause of a conversion error where you can. Keep "
+            "IFERROR() only where the error cannot be tested for in advance."
+        ),
+    },
+
     "DAX_UNUSED_MEASURE": {
         "title": "Potentially unused measure",
         "issue": (
