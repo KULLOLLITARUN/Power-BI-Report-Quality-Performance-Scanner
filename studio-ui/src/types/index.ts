@@ -31,6 +31,10 @@ export interface MeasureInfo {
   table: string;
   expression: string;
   hidden: boolean;
+  /** The measure's formatString, "" when none is set. */
+  format_string?: string;
+  /** True when the measure has a formatStringDefinition (a DAX-driven format). */
+  dynamic_format?: boolean;
 }
 
 export interface CalculatedColumnInfo {

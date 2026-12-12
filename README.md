@@ -12,7 +12,7 @@
 
 ## What it does
 
-- **Scans** a `.pbip` project against 16 rules for the model, DAX and report layout, and gives a health score from 0 to 100.
+- **Scans** a `.pbip` project against 17 rules for the model, DAX and report layout, and gives a health score from 0 to 100.
 - **Gates CI.** Fail a build when the score drops or a severity appears. Output as HTML, JSON, SARIF (GitHub Code Scanning) or JUnit XML.
 - **Fixes** four kinds of finding with a reviewable plan, a sandbox check and a backup (`pbiscan fix`).
 - **Compares** two scans and reports what is new, resolved or worse (`pbiscan diff`).
@@ -59,6 +59,7 @@ You can pass either the `.pbip` file or the project folder. If a folder holds se
 | `DAX_DUPLICATE_MEASURE` | Medium | 90% | Measures with the same formula. |
 | `DAX_UNUSED_MEASURE` | Advisory | 95% | Measures that no visual, filter, bookmark, calculation group, field parameter, role or other measure uses. |
 | `DAX_IFERROR_USAGE` | Advisory | 90% | Measures that call `IFERROR()` or `ISERROR()`, which can slow a measure and hide errors. |
+| `DAX_MISSING_FORMAT_STRING` | Advisory | 60% | Tables with visible measures that have no format string (one finding per table). Hidden, dynamically formatted and text-returning measures are skipped. |
 | `REPORT_VISUAL_BLOAT` | Medium | 100% | Pages with too many visuals. |
 | `REPORT_SLICER_BLOAT` | Medium | 100% | Pages with too many slicers. |
 | `REPORT_MISSING_MEASURE` | Medium | 90% | A visual or page filter that uses a measure nothing defines. |

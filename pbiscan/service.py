@@ -32,6 +32,7 @@ from pbiscan.rules.dax import (
     check_duplicate_measures,
     check_unused_measures,
     check_iferror_usage,
+    check_missing_format_string,
 )
 from pbiscan.rules.custom import custom_recommendations, parse_custom_rules, run_custom_rules
 from pbiscan.rules.model import MODEL_RULES
@@ -370,6 +371,7 @@ class ScanService:
         findings.extend(check_duplicate_measures(report))                                  # D003
         findings.extend(check_unused_measures(report))                                     # D004
         findings.extend(check_iferror_usage(report))                                       # D005
+        findings.extend(check_missing_format_string(report))                               # D006
 
         findings.extend(check_visual_bloat(report, max_visuals=max_visuals))              # R001
         findings.extend(check_slicer_bloat(report, max_slicers=max_slicers))              # R002

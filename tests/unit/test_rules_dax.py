@@ -1,10 +1,16 @@
 """Unit tests — DAX rules D001–D004."""
 from __future__ import annotations
+import json
+
+import pytest
+
 from pbiscan.canonical.model import (
     CanonicalReport, CalculatedColumn, DaxDictionary,
     Measure, ModelGraph, Page, ReportDOM, Visual,
 )
+from pbiscan.service import ScanService
 from pbiscan.rules.dax import (
+    returns_text,
     check_suspicious_dax, check_excessive_calc_columns,
     check_duplicate_measures, check_unused_measures,
     _normalise_expression, strip_dax_comments, has_nested_calculate, DAX_RULES,
@@ -304,4 +310,64 @@ class TestCheckUnusedMeasures:
 # Registry test
 # ---------------------------------------------------------------------------
 def test_dax_rules_registry():
-    assert len(DAX_RULES) == 5
+    assert len(DAX_RULES) == 6
+
+
+# ---------------------------------------------------------------------------
+# D006 — missing format string
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize(
+    ("expr", "expected"),
+    [
+        ('"Total"', True),
+        ('"Total: " & [Sales]', True),
+        ("[A] & [B]", True),
+        ('FORMAT([Sales], "0")', True),
+        ("CONCATENATEX(T, T[Name], \", \")", True),
+        ('VAR x = [Sales] RETURN x & " units"', True),
+        ('IF([A] > 1, FORMAT([A], "0") & "B", "n/a")', True),
+        ('SWITCH(TRUE(), [A] > 1, FORMAT([A], "0"), "n/a")', True),
+        ("IF([A] > 1, [A], 0)", False),
+        ('VAR s = "a & b" RETURN [Sales]', False),   # & sits in a text literal, and RETURN is numeric
+        ("SUM(T[A])", False),
+        ("[A] && [B]", False),                       # logical AND
+        ("IF([A] > 1 && [B] > 1, 1, 0)", False),
+        ("DIVIDE(SUM(T[A]) & 1, 2)", False),         # & inside a function call is not the result
+        ('SUM(T[A]) // "text"', False),               # text in a comment
+        ("", False),
+    ],
+)
+def test_returns_text(expr, expected):
+    assert returns_text(expr) is expected
+
+
+def test_model_bim_measures_carry_format_strings(tmp_path):
+    project = tmp_path / "p"
+    (project / "p.SemanticModel").mkdir(parents=True)
+    (project / "p.Report" / "definition").mkdir(parents=True)
+    (project / "p.pbip").write_text('{"version": "1.0", "artifacts": []}', encoding="utf-8")
+    (project / "p.SemanticModel" / "definition.pbism").write_text("{}", encoding="utf-8")
+    (project / "p.Report" / "definition.pbir").write_text("{}", encoding="utf-8")
+    model = {
+        "name": "Model",
+        "compatibilityLevel": 1567,
+        "model": {"culture": "en-US", "tables": [{
+            "name": "Sales",
+            "columns": [{"name": "Amount", "dataType": "double", "sourceColumn": "Amount"}],
+            "measures": [
+                {"name": "Plain", "expression": "SUM(Sales[Amount])"},
+                {"name": "Formatted", "expression": "SUM(Sales[Amount])", "formatString": "#,0"},
+                {"name": "Dynamic", "expression": "SUM(Sales[Amount])",
+                 "formatStringDefinition": {"expression": '"0.0"'}},
+                {"name": "Hidden", "expression": "SUM(Sales[Amount])", "isHidden": True},
+            ],
+        }]},
+    }
+    (project / "p.SemanticModel" / "model.bim").write_text(json.dumps(model), encoding="utf-8")
+    result = ScanService.execute_scan(project)
+    (issue,) = [i for i in result.issues if i.rule_id == "DAX_MISSING_FORMAT_STRING"]
+    assert "'Plain'" in issue.evidence
+    assert "'Formatted'" not in issue.evidence
+    assert "'Dynamic'" not in issue.evidence
+    assert "'Hidden'" not in issue.evidence

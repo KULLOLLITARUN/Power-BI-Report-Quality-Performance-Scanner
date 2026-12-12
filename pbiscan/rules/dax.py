@@ -408,6 +408,95 @@ def check_iferror_usage(report: CanonicalReport) -> list[RuleFinding]:
 
 
 # ---------------------------------------------------------------------------
+# D006 — Measures without a format string
+# ---------------------------------------------------------------------------
+
+_TEXT_FUNCTION_START = re.compile(r"(?:FORMAT|CONCATENATEX|CONCATENATE|UNICHAR)\s*\(", re.IGNORECASE)
+_BRANCHING_START = re.compile(r"(?:IF|SWITCH)\s*\(", re.IGNORECASE)
+_FORMAT_CALL = re.compile(r"\bFORMAT\s*\(", re.IGNORECASE)
+_MAX_NAMED_MEASURES = 10
+
+
+def _top_level_positions(code: str) -> list[tuple[int, int]]:
+    """(index, depth) of every character of `code`, where depth counts open parentheses."""
+    depth = 0
+    out: list[tuple[int, int]] = []
+    for i, ch in enumerate(code):
+        if ch == ")":
+            depth = max(0, depth - 1)
+        out.append((i, depth))
+        if ch == "(":
+            depth += 1
+    return out
+
+
+def returns_text(expr: str) -> bool:
+    """True when a measure's final result is clearly text, which needs no number format.
+
+    Looks at what follows the last top-level RETURN (or the whole expression) and
+    recognises a leading "text" literal, FORMAT/CONCATENATEX/CONCATENATE/UNICHAR, a
+    top-level `&` (text concatenation) and an IF/SWITCH that calls FORMAT (FORMAT always
+    returns text). Anything it cannot tell is treated as not text.
+    Mirrored by returnsText in studio-ui/src/engine/clientScanner.ts.
+    """
+    code = _walk_dax(expr, drop_comments=True, blank="all")
+    positions = _top_level_positions(code)
+    tail_start = 0
+    for match in re.finditer(r"\bRETURN\b", code, re.IGNORECASE):
+        if positions[match.start()][1] == 0:
+            tail_start = match.end()
+    tail = code[tail_start:].strip()
+    if not tail:
+        return False
+    if tail.startswith('"') or _TEXT_FUNCTION_START.match(tail):
+        return True
+    if _BRANCHING_START.match(tail) and _FORMAT_CALL.search(tail):
+        return True
+    for i, depth in _top_level_positions(tail):
+        if (
+            depth == 0 and tail[i] == "&"
+            and (i == 0 or tail[i - 1] != "&")
+            and (i + 1 >= len(tail) or tail[i + 1] != "&")
+        ):
+            return True
+    return False
+
+
+def check_missing_format_string(report: CanonicalReport) -> list[RuleFinding]:
+    """D006 — Detect visible measures with no format string, one finding per table.
+
+    Skips hidden measures, measures with a dynamic format string (formatStringDefinition)
+    and measures that clearly return text. A measure that returns a date, a percentage
+    or a count shows as a bare number without a format, but the model does not record
+    the return type, so this stays a heuristic.
+
+    Confidence: 60%.
+    """
+    by_table: dict[str, list[str]] = {}
+    for measure in report.dax.measures:
+        if measure.hidden or measure.format_string or measure.dynamic_format:
+            continue
+        if returns_text(measure.expression):
+            continue
+        by_table.setdefault(measure.table, []).append(measure.name)
+
+    findings: list[RuleFinding] = []
+    for table, names in by_table.items():
+        shown = ", ".join(f"'{n}'" for n in names[:_MAX_NAMED_MEASURES])
+        more = f" and {len(names) - _MAX_NAMED_MEASURES} more" if len(names) > _MAX_NAMED_MEASURES else ""
+        findings.append(new_finding(
+            "DAX_MISSING_FORMAT_STRING",
+            evidence=(
+                f"Table '{table}': {len(names)} visible measure(s) have no format string: "
+                f"{shown}{more}"
+            ),
+            location=f"Table: {table}",
+            metadata={"measures": names},
+        ))
+    return findings
+
+
+# ---------------------------------------------------------------------------
 # Rule registry
 # ---------------------------------------------------------------------------
 
@@ -417,4 +506,5 @@ DAX_RULES = [
     check_duplicate_measures,
     check_unused_measures,
     check_iferror_usage,
+    check_missing_format_string,
 ]

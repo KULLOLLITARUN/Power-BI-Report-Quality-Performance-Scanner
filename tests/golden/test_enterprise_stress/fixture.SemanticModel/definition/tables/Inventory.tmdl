@@ -21,3 +21,4 @@ table Inventory
 		sourceColumn: UnitCost
 
 	measure TotalInventoryValue = SUMX(Inventory, Inventory[UnitsOnHand] * Inventory[UnitCost])
+		formatString: 0

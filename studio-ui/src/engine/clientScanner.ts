@@ -142,6 +142,42 @@ export function hasNestedCalculate(expr: string): boolean {
   return false;
 }
 
+const MAX_NAMED_MEASURES = 10;
+const TEXT_FUNCTION_START = /^(?:FORMAT|CONCATENATEX|CONCATENATE|UNICHAR)\s*\(/i;
+const BRANCHING_START = /^(?:IF|SWITCH)\s*\(/i;
+const FORMAT_CALL = /\bFORMAT\s*\(/i;
+
+/** Parenthesis depth in front of each character of `code`. */
+function depthsOf(code: string): number[] {
+  const depths: number[] = [];
+  let depth = 0;
+  for (const ch of code) {
+    if (ch === ')') depth = Math.max(0, depth - 1);
+    depths.push(depth);
+    if (ch === '(') depth++;
+  }
+  return depths;
+}
+
+/** Mirrors pbiscan.rules.dax.returns_text: true when a measure's final result is clearly text. */
+export function returnsText(expr: string): boolean {
+  const code = walkDax(expr, true, 'all');
+  const depths = depthsOf(code);
+  let tailStart = 0;
+  for (const m of code.matchAll(/\bRETURN\b/gi)) {
+    if (depths[m.index!] === 0) tailStart = m.index! + m[0].length;
+  }
+  const tail = code.slice(tailStart).trim();
+  if (!tail) return false;
+  if (tail.startsWith('"') || TEXT_FUNCTION_START.test(tail)) return true;
+  if (BRANCHING_START.test(tail) && FORMAT_CALL.test(tail)) return true;
+  const tailDepths = depthsOf(tail);
+  for (let i = 0; i < tail.length; i++) {
+    if (tailDepths[i] === 0 && tail[i] === '&' && tail[i - 1] !== '&' && tail[i + 1] !== '&') return true;
+  }
+  return false;
+}
+
 const DATE_NAME_WORDS = new Set([
   'date', 'dates', 'calendar', 'calendars', 'time', 'dimdate', 'dimcalendar', 'dimtime',
 ]);
@@ -703,6 +739,29 @@ export function parseDroppedPbip(files: DroppedFile[], projectName: string = "up
     }
   }
 
+  // D006: Measures without a format string (mirrors pbiscan.rules.dax.check_missing_format_string;
+  // one finding per table; hidden, dynamically formatted and text-returning measures are skipped.)
+  const unformattedByTable = new Map<string, string[]>();
+  for (const m of measures) {
+    if (m.hidden || m.format_string || m.dynamic_format || returnsText(m.expression)) continue;
+    const names = unformattedByTable.get(m.table) ?? [];
+    names.push(m.name);
+    unformattedByTable.set(m.table, names);
+  }
+  for (const [table, names] of unformattedByTable) {
+    const shown = names.slice(0, MAX_NAMED_MEASURES).map((n) => `'${n}'`).join(', ');
+    const more = names.length > MAX_NAMED_MEASURES ? ` and ${names.length - MAX_NAMED_MEASURES} more` : '';
+    findings.push({
+      ...ruleMeta('DAX_MISSING_FORMAT_STRING'),
+      title: 'Measures without a format string',
+      issue: 'A table has visible measures with no format string.',
+      evidence: `Table '${table}': ${names.length} visible measure(s) have no format string: ${shown}${more}`,
+      impact: 'Without a format string a measure shows as a raw number in every visual, and each report author has to format it by hand.',
+      recommendation: 'Set a format string on each listed measure that returns a number. Measures that return text need none.',
+      location: `Table: ${table}`,
+    });
+  }
+
   // R001 & R002: Visual & Slicer Bloat (hidden pages excluded, mirrors
   // pbiscan.rules.report — both check_visual_bloat and check_slicer_bloat skip
   // pages where visibility != 0)
@@ -937,6 +996,8 @@ function parseModelBim(
               table: t.name,
               expression: Array.isArray(m.expression) ? m.expression.join('\n') : (m.expression || ""),
               hidden: m.isHidden || false,
+              format_string: String(m.formatString || '').trim(),
+              dynamic_format: Boolean(m.formatStringDefinition),
             });
             for (const [key, value] of Object.entries(m)) {
               if (NON_EXPRESSION_MEASURE_KEYS.has(key)) continue;
@@ -1170,6 +1231,8 @@ function parseTableTmdl(
       // stopped at sibling declarations and silently concatenated every subsequent
       // measure's DAX into the current one's expression.)
       let hidden = false;
+      let formatString = '';
+      let dynamicFormat = false;
       const { body } = tmdlCollectBody(
         lines, i + 1, _leadingTabDepth(rawLine), inlineExpr,
         // Mirrors tmdl_parser: only these `key:` properties and bare boolean flags are metadata.
@@ -1177,6 +1240,9 @@ function parseTableTmdl(
         // DAX so the references it makes (a dynamic format string calling another measure) are seen.
         (l) => {
           if (l === 'isHidden' || /^isHidden\s*:\s*(?!false\b)/i.test(l)) hidden = true;
+          if (/^formatString\s*:/.test(l)) formatString = l.slice(l.indexOf(':') + 1).trim();
+          // A dynamic format string is DAX, so it stays in the expression; this only records it.
+          if (/^formatStringDefinition\s*[:=]/.test(l)) dynamicFormat = true;
           return /^(formatString|lineageTag|dataType|summarizeBy|displayFolder|isHidden)\s*:/.test(l)
             || TMDL_BARE_FLAGS.has(l) || l.startsWith('//') || /^annotation\s/.test(l);
         },
@@ -1184,7 +1250,9 @@ function parseTableTmdl(
       // A measure with no expression is dropped, as the Python builder does (`if name and expr`): it is
       // neither listed nor reported as unused.
       const expression = tmdlStripFence(body.join('\n'));
-      if (measureName && expression) fileMeasures.push({ name: measureName, expression, hidden });
+      if (measureName && expression) {
+        fileMeasures.push({ name: measureName, expression, hidden, format_string: formatString, dynamic_format: dynamicFormat });
+      }
     } else if (line.startsWith('calculationItem ') || line.startsWith('calculationItem\t')) {
       const [itemName, inlineExpr] = tmdlSplitDeclaration(line.substring(16));
       const { body: bodyLines } = tmdlCollectBody(
@@ -1680,6 +1748,7 @@ export const RULE_CATALOG: Record<string, RuleMeta> = {
   DAX_DUPLICATE_MEASURE: { category: 'dax', severity: 'MEDIUM', confidence: 90 },
   DAX_UNUSED_MEASURE: { category: 'dax', severity: 'ADVISORY', confidence: 95 },
   DAX_IFERROR_USAGE: { category: 'dax', severity: 'ADVISORY', confidence: 90 },
+  DAX_MISSING_FORMAT_STRING: { category: 'dax', severity: 'ADVISORY', confidence: 60 },
   REPORT_VISUAL_BLOAT: { category: 'report', severity: 'MEDIUM', confidence: 100 },
   REPORT_SLICER_BLOAT: { category: 'report', severity: 'MEDIUM', confidence: 100 },
   REPORT_MISSING_MEASURE: { category: 'report', severity: 'MEDIUM', confidence: 90 },

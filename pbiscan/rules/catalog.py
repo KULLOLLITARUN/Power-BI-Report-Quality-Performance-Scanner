@@ -35,6 +35,7 @@ RULE_CATALOG: tuple[RuleSpec, ...] = (
     RuleSpec("D003", "DAX_DUPLICATE_MEASURE", "dax", "MEDIUM", 90),
     RuleSpec("D004", "DAX_UNUSED_MEASURE", "dax", "ADVISORY", 95),
     RuleSpec("D005", "DAX_IFERROR_USAGE", "dax", "ADVISORY", 90),
+    RuleSpec("D006", "DAX_MISSING_FORMAT_STRING", "dax", "ADVISORY", 60),
     RuleSpec("R001", "REPORT_VISUAL_BLOAT", "report", "MEDIUM", 100),
     RuleSpec("R002", "REPORT_SLICER_BLOAT", "report", "MEDIUM", 100),
     RuleSpec("R003", "REPORT_MISSING_MEASURE", "report", "MEDIUM", 90),

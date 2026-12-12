@@ -1,0 +1,28 @@
+table Sales
+	column Amount = 100
+		dataType: int64
+
+	measure Formatted = SUM(Sales[Amount])
+		formatString: #,0
+
+	measure Plain = SUM(Sales[Amount])
+
+	measure RowCount = COUNTROWS(Sales)
+
+	measure Dynamic = SUM(Sales[Amount])
+		formatStringDefinition = "0.0"
+
+	measure HiddenHelper = SUM(Sales[Amount])
+		isHidden
+
+	measure Label = "Total: " & FORMAT(SUM(Sales[Amount]), "0")
+
+	measure Joined =
+			VAR n = SUM(Sales[Amount])
+			RETURN n & " units"
+
+	measure FormatCall = FORMAT(SUM(Sales[Amount]), "0")
+
+	measure AndLogic = IF(1 && 1, 1, 0)
+
+	measure BranchText = IF(SUM(Sales[Amount]) > 5, FORMAT(SUM(Sales[Amount]), "0") & "k", "n/a")
