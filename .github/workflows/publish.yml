@@ -1,36 +1,106 @@
-name: Publish Package Distribution
+name: Publish to PyPI
+
+# One-time setup (see CONTRIBUTING.md, "Releasing"): register this workflow as a trusted
+# publisher on pypi.org (and test.pypi.org), and create the `pypi` and `testpypi` environments
+# in the GitHub repository settings. No API token is stored anywhere.
+#
+#   - Publishing a GitHub release builds, tests and publishes to PyPI.
+#   - Running the workflow by hand builds and tests; choose "testpypi" to also upload to TestPyPI.
 
 on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      target:
+        description: "Where to publish after the build passes"
+        type: choice
+        options: [none, testpypi]
+        default: none
+
+permissions:
+  contents: read
 
 jobs:
-  build-and-publish:
+  build:
+    name: Build and test the package
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - name: Install build tools
+      - name: Build the sdist and wheel
         run: |
-          python -m pip install --upgrade pip
-          pip install build twine
+          python -m pip install --upgrade pip build twine
+          python -m build
 
-      - name: Build wheel and source distribution
-        run: python -m build
+      - name: Check the package metadata
+        run: twine check --strict dist/*
 
-      - name: Verify package distribution
-        run: twine check dist/*
-
-      - name: Publish to PyPI
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Check the release tag matches the package version
+        if: github.event_name == 'release'
         env:
-          TWINE_USERNAME: __token__
-          TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
-        run: twine upload dist/*
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          python - <<'EOF'
+          import os, re, sys
+          tag = os.environ["TAG"].removeprefix("v")
+          text = open("pyproject.toml", encoding="utf-8").read()
+          version = re.search(r'^version = "([^"]+)"', text, re.MULTILINE).group(1)
+          if tag != version:
+              sys.exit(f"Release tag '{tag}' does not match pyproject.toml version '{version}'. Nothing was published.")
+          print(f"Tag and package version agree: {version}")
+          EOF
+
+      - name: Install the wheel in a clean environment and run it
+        run: |
+          python -m venv "$RUNNER_TEMP/clean"
+          "$RUNNER_TEMP/clean/bin/pip" install dist/*.whl
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/clean/bin/pbiscan" --version
+          "$RUNNER_TEMP/clean/bin/pbiscan" scan "$GITHUB_WORKSPACE/tests/golden/test_bidirectional" --format json --out smoke.json
+          grep -q MODEL_BIDIRECTIONAL smoke.json
+          # Without the optional extra, Studio must explain how to install it instead of crashing.
+          "$RUNNER_TEMP/clean/bin/pbiscan" studio --no-browser > studio.out 2>&1 || true
+          grep -q "pbiscan\[studio\]" studio.out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish-testpypi:
+    name: Publish to TestPyPI
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'testpypi'
+    runs-on: ubuntu-latest
+    environment: testpypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+  publish-pypi:
+    name: Publish to PyPI
+    needs: build
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

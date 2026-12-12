@@ -4,18 +4,37 @@ Wraps deterministic scan, diff, lineage, and remediation engines into typed JSON
 """
 from __future__ import annotations
 
+import functools
 import os
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from pbiscan.diff import DiffService, QualityGatePolicy
 from pbiscan.engine.recommendations import RECOMMENDATIONS
+from pbiscan.extraction.pbip_reader import PBIScanError
 from pbiscan.engine.suppressions import SuppressionFileError, add_suppression, load_suppressions
 from pbiscan.mcp.groq_client import DEFAULT_GROQ_MODEL, call_groq_chat, is_groq_configured
 from pbiscan.remediation.engine import RemediationEngine
 from pbiscan.service import ScanService, semantic_reference_to_dict
 
 
+def _error_status(handler: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any]]:
+    """Return {"status": "ERROR", "error": ...} when the project cannot be read, like the path checks do.
+
+    A path that exists but holds no scannable project (an empty folder, a .pbix) raises an input
+    error from the scan; an agent should get that as a result it can read, not as a crashed tool.
+    """
+    @functools.wraps(handler)
+    def wrapper(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        try:
+            return handler(*args, **kwargs)
+        except PBIScanError as exc:
+            return {"error": str(exc), "status": "ERROR"}
+
+    return wrapper
+
+
+@_error_status
 def handle_scan_model(path: str, config_path: Optional[str] = None) -> dict[str, Any]:
     """Scan a Power BI project directory and return structured quality audit findings and scores."""
     p = Path(path)
@@ -26,6 +45,7 @@ def handle_scan_model(path: str, config_path: Optional[str] = None) -> dict[str,
     return res.to_dict()
 
 
+@_error_status
 def handle_diff_models(
     baseline_path: str,
     current_path: str,
@@ -49,6 +69,7 @@ def handle_diff_models(
     return diff_res.to_dict()
 
 
+@_error_status
 def handle_get_measure_lineage(path: str, measure_name: str) -> dict[str, Any]:
     """Inspect dependency lineage, inbound callers, and visual reachability for a DAX measure."""
     p = Path(path)
@@ -97,6 +118,7 @@ def handle_get_measure_lineage(path: str, measure_name: str) -> dict[str, Any]:
     }
 
 
+@_error_status
 def handle_plan_remediation(path: str, rule_filter: Optional[str] = None) -> dict[str, Any]:
     """Generate a sandbox candidate remediation plan with Before/After score projections and diffs."""
     p = Path(path)
@@ -118,6 +140,7 @@ def handle_plan_remediation(path: str, rule_filter: Optional[str] = None) -> dic
     }
 
 
+@_error_status
 def handle_apply_remediation(path: str, patch_ids: list[str]) -> dict[str, Any]:
     """Apply approved candidate remediation patches with SHA-256 validation, backups, and audit store."""
     p = Path(path)
