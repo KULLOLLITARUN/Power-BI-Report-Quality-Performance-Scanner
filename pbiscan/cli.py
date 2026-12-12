@@ -286,7 +286,14 @@ def studio(path: str | None, port: int, host: str, no_browser: bool) -> None:
     import webbrowser
     from urllib.parse import urlencode
 
-    import uvicorn
+    try:
+        import fastapi  # noqa: F401
+        import uvicorn
+    except ImportError as exc:
+        raise click.ClickException(
+            "Studio needs extra packages that are not installed. "
+            "Install them with: pip install 'pbiscan[studio]'"
+        ) from exc
 
     # Per-run API token (see pbiscan.server.TOKEN_ENV); only this URL carries it.
     token = os.environ.get("PBISCAN_STUDIO_TOKEN") or secrets.token_urlsafe(32)
