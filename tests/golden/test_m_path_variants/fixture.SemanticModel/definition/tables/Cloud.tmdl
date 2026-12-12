@@ -1,0 +1,11 @@
+table Cloud
+	column Id = 1
+		dataType: int64
+
+	partition Cloud-Partition = m
+		mode: import
+		source =
+			let
+				Source = Web.Contents("https://example.com/a.csv")
+			in
+				Source

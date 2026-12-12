@@ -1,0 +1,11 @@
+table BareDrive
+	column Id = 1
+		dataType: int64
+
+	partition BareDrive-Partition = m
+		mode: import
+		source =
+			let
+				Source = Text.Combine({"C:\", "x"})
+			in
+				Source
