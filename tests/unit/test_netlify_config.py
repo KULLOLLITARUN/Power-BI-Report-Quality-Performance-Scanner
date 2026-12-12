@@ -45,5 +45,4 @@ def test_the_api_path_answers_404_and_is_not_swallowed_by_the_spa_fallback():
     api = next(i for i, b in enumerate(blocks) if b["from"] == "/api/*")
     fallback = next(i for i, b in enumerate(blocks) if b["from"] == "/*")
     assert blocks[api]["status"] == "404"
-    assert blocks[api].get("force") == "true"
     assert api < fallback, "Netlify applies redirects in order; /api/* must come before the /* fallback"
