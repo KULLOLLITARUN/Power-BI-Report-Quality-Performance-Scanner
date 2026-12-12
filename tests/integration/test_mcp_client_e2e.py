@@ -6,6 +6,7 @@ tool discovery, safety annotations, static resources, prompts, and tool executio
 """
 from __future__ import annotations
 
+from pbiscan.rules.catalog import RULES_BY_ID
 import asyncio
 import json
 import os
@@ -108,7 +109,7 @@ class TestMcpClientE2E:
                     catalog_res = await session.read_resource("pbiscan://rules")
                     assert len(catalog_res.contents) > 0
                     catalog_json = json.loads(catalog_res.contents[0].text)  # type: ignore[attr-defined]
-                    assert catalog_json["total_rules"] == 15
+                    assert catalog_json["total_rules"] == len(RULES_BY_ID)
                     assert "MODEL_BIDIRECTIONAL" in catalog_json["rules"]
 
                     # 2. Read Single Rule Detail Resource

@@ -4,6 +4,7 @@ import {
   looksLikeDateTableName,
   looksLikeDimensionName,
   parseDroppedPbip,
+  returnsText,
   stripDaxComments,
 } from './clientScanner';
 import { bracketNames } from './daxGraph';
@@ -118,5 +119,45 @@ describe('a folder that holds several reports and models', () => {
   it('falls back to the first model in name order when the model link is broken', () => {
     // report B is still chosen by the .pbip; the model falls back to A, which has no Region
     expect(missingColumns(project('', false)).sort()).toEqual(['Column: Sales[Gone]', 'Column: Sales[Region]']);
+  });
+});
+
+describe('returnsText', () => {
+  it.each([
+    ['"Total"', true],
+    ['"Total: " & [Sales]', true],
+    ['[A] & [B]', true],
+    ['FORMAT([Sales], "0")', true],
+    ['CONCATENATEX(T, T[Name], ", ")', true],
+    ['VAR x = [Sales] RETURN x & " units"', true],
+    ['IF([A] > 1, FORMAT([A], "0") & "B", "n/a")', true],
+    ['SWITCH(TRUE(), [A] > 1, FORMAT([A], "0"), "n/a")', true],
+    ['IF([A] > 1, [A], 0)', false],
+    ['VAR s = "a & b" RETURN [Sales]', false],
+    ['SUM(T[A])', false],
+    ['[A] && [B]', false],
+    ['IF([A] > 1 && [B] > 1, 1, 0)', false],
+    ['DIVIDE(SUM(T[A]) & 1, 2)', false],
+    ['SUM(T[A]) // "text"', false],
+    ['', false],
+  ])('%s -> %s', (expr, expected) => {
+    expect(returnsText(expr)).toBe(expected);
+  });
+});
+
+describe('TMDL measure format strings', () => {
+  const scan = (table: string) =>
+    parseDroppedPbip([{ name: 'T.tmdl', path: 'p.SemanticModel/definition/tables/T.tmdl', content: table }]);
+
+  it('reads formatString and notes a dynamic format string without removing it from the DAX', () => {
+    const result = scan(
+      'table T\n\tmeasure A = 1\n\t\tformatString: #,0\n\n\tmeasure B = 2\n\t\tformatStringDefinition = "0.0"\n\n\tmeasure C = 3\n',
+    );
+    const [a, b, c] = ['A', 'B', 'C'].map((n) => result.measures.find((m) => m.name === n)!);
+    expect(a.format_string).toBe('#,0');
+    expect(b.dynamic_format).toBe(true);
+    expect(b.expression).toContain('formatStringDefinition');
+    expect(c.format_string).toBe('');
+    expect(c.dynamic_format).toBe(false);
   });
 });

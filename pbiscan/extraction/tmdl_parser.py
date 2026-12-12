@@ -272,6 +272,10 @@ def parse_tmdl_table_text(content: str, source_file: str = "") -> Optional[RawTa
             if stripped == "variation" or stripped.startswith("variation "):
                 variation_indent = indent
                 continue
+            if re.match(r"formatStringDefinition\s*[:=]", stripped):
+                # A dynamic format string is DAX, so it stays in the expression (the measures it
+                # names count as used); this only records that the measure has one.
+                current_item_data["hasDynamicFormat"] = True
             if ":" in stripped and any(stripped.startswith(p) for p in ("formatString:", "lineageTag:", "dataType:", "summarizeBy:", "displayFolder:", "isHidden:")):
                 k, v = stripped.split(":", 1)
                 k, v = k.strip(), v.strip()

@@ -116,16 +116,18 @@ class IssueGenerator:
     not registered (unreviewed rules must not emit empty text).
     """
 
-    def __init__(self) -> None:
+    def __init__(self, extra_recommendations: Optional[dict[str, dict[str, str]]] = None) -> None:
         # Import here to avoid circular imports at module load time
         from pbiscan.engine.recommendations import get_recommendation
         self._get_recommendation = get_recommendation
+        # Text for custom rules, which a project defines in its config file.
+        self._extra = extra_recommendations or {}
 
     def generate(self, findings: list[RuleFinding]) -> list[AuditIssue]:
         """Convert a list of RuleFindings into AuditIssues."""
         issues: list[AuditIssue] = []
         for finding in findings:
-            rec = self._get_recommendation(finding.rule_id)
+            rec = self._extra.get(finding.rule_id) or self._get_recommendation(finding.rule_id)
             issues.append(AuditIssue(
                 rule_id=finding.rule_id,
                 category=finding.category,
