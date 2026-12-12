@@ -33,6 +33,7 @@ from pbiscan.rules.dax import (
     check_unused_measures,
     check_iferror_usage,
 )
+from pbiscan.rules.custom import custom_recommendations, parse_custom_rules, run_custom_rules
 from pbiscan.rules.model import MODEL_RULES
 from pbiscan.rules.report import (
     check_visual_bloat,
@@ -340,6 +341,9 @@ class ScanService:
         # Resolve configuration
         effective_config = resolve_config(config_path=config_path, explicit_config=config, project_path=proj_path)
 
+        # Validate custom rules up front: a broken definition must stop the scan, not drop a check.
+        custom_rules = parse_custom_rules(effective_config)
+
         # Step 1: Extract PBIP metadata
         reader = PBIPReader()
         raw = reader.read(proj_path)
@@ -372,8 +376,10 @@ class ScanService:
         findings.extend(check_missing_measures(report))                                    # R003
         findings.extend(check_missing_columns(report))                                     # R004
 
+        findings.extend(run_custom_rules(report, custom_rules))                            # custom_rules in config
+
         # Step 4: Issue Generation
-        gen = IssueGenerator()
+        gen = IssueGenerator(extra_recommendations=custom_recommendations(custom_rules))
         issues = gen.generate(findings)
 
         # Step 5: Load and Apply Suppressions
