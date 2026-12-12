@@ -1,0 +1,6 @@
+table Targets
+	column Goal = 5
+		dataType: int64
+
+	measure TargetTotal = SUM(Targets[Goal])
+		formatString: 0

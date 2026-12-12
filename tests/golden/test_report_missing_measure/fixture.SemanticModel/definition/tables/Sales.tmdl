@@ -1,6 +1,7 @@
 table Sales
 
 	measure Revenue = SUM(Sales[Amount])
+		formatString: 0
 
 	column Amount
 		dataType: double

@@ -1,0 +1,14 @@
+table Sales
+	column Amount = 100
+		dataType: int64
+
+	column Region = "East"
+		dataType: string
+
+	measure TotalSales = SUM(Sales[Amount]) + [SafeShare] + [Quoted] + [Commented]
+	measure RiskyShare = IFERROR(SUM(Sales[Amount]) / 3, 0)
+	measure RiskyCheck = IF(ISERROR(SUM(Sales[Amount])), 0, 1)
+	measure SafeShare = DIVIDE(SUM(Sales[Amount]), 3)
+	measure Quoted = "IFERROR(x)" & [Label IFERROR(]]
+	measure Commented = SUM(Sales[Amount]) // IFERROR(1, 2)
+	measure 'Label IFERROR(' = "a"

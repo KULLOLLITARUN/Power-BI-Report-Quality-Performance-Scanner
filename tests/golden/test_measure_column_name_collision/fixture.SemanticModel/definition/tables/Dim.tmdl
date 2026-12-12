@@ -1,0 +1,9 @@
+table Dim
+	column Region
+		dataType: string
+
+	column Margin
+		dataType: int64
+
+	column Rate
+		dataType: int64

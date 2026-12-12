@@ -256,6 +256,49 @@ RECOMMENDATIONS: dict[str, dict[str, str]] = {
         ),
     },
 
+    "DAX_IFERROR_USAGE": {
+        "title": "IFERROR or ISERROR used in a measure",
+        "issue": (
+            "A measure calls IFERROR() or ISERROR() to catch an error."
+        ),
+        "impact": (
+            "These functions make the engine evaluate their argument and then "
+            "check it for an error, which can slow a measure down on large "
+            "tables. They also hide errors that may point at bad data or wrong "
+            "logic. Confidence is 90% because some uses, such as guarding a "
+            "conversion, are intentional."
+        ),
+        "recommendation": (
+            "Test for the specific case instead. Use DIVIDE() for division, "
+            "ISBLANK() or an IF() on the input for missing values, and "
+            "fix the cause of a conversion error where you can. Keep "
+            "IFERROR() only where the error cannot be tested for in advance."
+        ),
+    },
+
+    "DAX_MISSING_FORMAT_STRING": {
+        "title": "Measures without a format string",
+        "issue": (
+            "A table has visible measures with no format string."
+        ),
+        "impact": (
+            "Without a format string a measure shows as a raw number in every "
+            "visual: no thousands separators, no percent sign, no currency, and "
+            "whatever decimals the engine returns. Each report author then has "
+            "to format it again by hand, and they may not all choose the same "
+            "format. Confidence is 60% because the model does not record what a "
+            "measure returns, so a measure that returns text or a date may be "
+            "listed here by mistake."
+        ),
+        "recommendation": (
+            "Set a format string on each listed measure that returns a number, "
+            "for example #,0 for a count or 0.0% for a ratio, in Measure tools "
+            "or in the model file. Measures that return text need none; hide a "
+            "helper measure that is not meant for reports, or suppress this "
+            "finding for a table where unformatted numbers are intended."
+        ),
+    },
+
     "DAX_UNUSED_MEASURE": {
         "title": "Potentially unused measure",
         "issue": (

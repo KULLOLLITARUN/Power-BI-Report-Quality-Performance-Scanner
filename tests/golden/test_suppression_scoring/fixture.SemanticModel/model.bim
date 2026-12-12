@@ -5,35 +5,95 @@
       {
         "name": "FactSales",
         "columns": [
-          {"name": "SaleID", "dataType": "int64", "sourceColumn": "SaleID"},
-          {"name": "CustID", "dataType": "int64", "sourceColumn": "CustID"},
-          {"name": "Amount", "dataType": "decimal", "sourceColumn": "Amount"}
+          {
+            "name": "SaleID",
+            "dataType": "int64",
+            "sourceColumn": "SaleID"
+          },
+          {
+            "name": "CustID",
+            "dataType": "int64",
+            "sourceColumn": "CustID"
+          },
+          {
+            "name": "Amount",
+            "dataType": "decimal",
+            "sourceColumn": "Amount"
+          }
         ],
         "measures": [
           {
             "name": "Suspicious Total",
-            "expression": "CALCULATE(SUM(FactSales[Amount]), FILTER(ALL(FactSales), FactSales[Amount] > 0))"
+            "expression": "CALCULATE(SUM(FactSales[Amount]), FILTER(ALL(FactSales), FactSales[Amount] > 0))",
+            "formatString": "0"
           },
           {
             "name": "Unused Measure",
-            "expression": "AVERAGE(FactSales[Amount])"
+            "expression": "AVERAGE(FactSales[Amount])",
+            "formatString": "0"
           }
         ],
-        "partitions": [{"name": "FactSales", "mode": "import", "source": {"type": "m", "expression": "let Source = Table.FromRows({}) in Source"}}]
+        "partitions": [
+          {
+            "name": "FactSales",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let Source = Table.FromRows({}) in Source"
+            }
+          }
+        ]
       },
       {
         "name": "DimCustomer",
         "columns": [
-          {"name": "CustID", "dataType": "int64", "sourceColumn": "CustID"},
-          {"name": "CustName", "dataType": "string", "sourceColumn": "CustName"}
+          {
+            "name": "CustID",
+            "dataType": "int64",
+            "sourceColumn": "CustID"
+          },
+          {
+            "name": "CustName",
+            "dataType": "string",
+            "sourceColumn": "CustName"
+          }
         ],
-        "partitions": [{"name": "DimCustomer", "mode": "import", "source": {"type": "m", "expression": "let Source = Table.FromRows({}) in Source"}}]
+        "partitions": [
+          {
+            "name": "DimCustomer",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let Source = Table.FromRows({}) in Source"
+            }
+          }
+        ]
       },
       {
         "name": "DimDate",
-        "columns": [{"name": "Date", "dataType": "dateTime", "sourceColumn": "Date"}],
-        "annotations": [{"name": "PBI_IsDateTable", "value": "true"}],
-        "partitions": [{"name": "DimDate", "mode": "import", "source": {"type": "m", "expression": "let Source = Table.FromRows({}) in Source"}}]
+        "columns": [
+          {
+            "name": "Date",
+            "dataType": "dateTime",
+            "sourceColumn": "Date"
+          }
+        ],
+        "annotations": [
+          {
+            "name": "PBI_IsDateTable",
+            "value": "true"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "DimDate",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": "let Source = Table.FromRows({}) in Source"
+            }
+          }
+        ]
       }
     ],
     "relationships": [

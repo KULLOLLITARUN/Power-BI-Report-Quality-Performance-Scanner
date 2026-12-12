@@ -71,3 +71,24 @@ describe('extractMeasureNamesFromExprTree', () => {
     expect(Array.from(refs)).toEqual(['   ']);
   });
 });
+
+describe('qualified references', () => {
+  const sales = { name: 'Sales', table: 'Fact', expression: 'SUM(Fact[Amount])' };
+
+  it('does not link a measure to a same-named column of another table', () => {
+    const total = { name: 'Total', table: 'Fact', expression: "SUM(Dim[Sales]) + SUM('My Dim'[Sales])" };
+    const graph = buildDaxGraph([sales, total], []);
+    expect([...graph.references('Total')]).toEqual([]);
+    expect([...graph.referencedBy('Sales')]).toEqual([]);
+  });
+
+  it('keeps a qualified reference to a measure of its own table, ignoring case', () => {
+    const total = { name: 'Total', table: 'Fact', expression: "'fact'[Sales] * 2" };
+    expect([...buildDaxGraph([sales, total], []).references('Total')]).toEqual(['Sales']);
+  });
+
+  it('keeps an unqualified reference', () => {
+    const total = { name: 'Total', table: 'Dim', expression: '[Sales] * 2' };
+    expect([...buildDaxGraph([sales, total], []).references('Total')]).toEqual(['Sales']);
+  });
+});

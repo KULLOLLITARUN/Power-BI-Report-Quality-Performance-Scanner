@@ -91,8 +91,9 @@ class TestSupportedShapesStillScan:
     def test_the_pbip_file_and_its_folder_both_scan(self, project):
         by_file = ScanService.execute_scan(project / "fixture.pbip")
         by_folder = ScanService.execute_scan(project)
-        assert [i.rule_id for i in by_file.issues] == ["MODEL_BIDIRECTIONAL"]
-        assert [i.rule_id for i in by_folder.issues] == ["MODEL_BIDIRECTIONAL"]
+        # Both entry points read the same project, and it really was scanned (not an empty result).
+        assert [i.to_dict() for i in by_file.issues] == [i.to_dict() for i in by_folder.issues]
+        assert "MODEL_BIDIRECTIONAL" in {i.rule_id for i in by_file.issues}
 
     def test_a_project_with_only_a_model_scans(self, project):
         shutil.rmtree(project / "fixture.Report")

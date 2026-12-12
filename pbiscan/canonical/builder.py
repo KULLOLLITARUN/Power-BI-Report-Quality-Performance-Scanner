@@ -444,6 +444,8 @@ class CanonicalBuilder:
                         table=raw_table.name,
                         expression=expr if isinstance(expr, str) else "\n".join(expr),
                         hidden=m.get("isHidden", False),
+                        format_string=str(m.get("formatString") or "").strip(),
+                        dynamic_format=bool(m.get("hasDynamicFormat") or m.get("formatStringDefinition")),
                     ))
 
             for cc in raw_table.calculated_columns:

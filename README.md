@@ -12,7 +12,7 @@
 
 ## What it does
 
-- **Scans** a `.pbip` project against 16 rules for the model, DAX and report layout, and gives a health score from 0 to 100.
+- **Scans** a `.pbip` project against 18 rules for the model, DAX and report layout, and gives a health score from 0 to 100.
 - **Gates CI.** Fail a build when the score drops or a severity appears. Output as HTML, JSON, SARIF (GitHub Code Scanning) or JUnit XML.
 - **Fixes** four kinds of finding with a reviewable plan, a sandbox check and a backup (`pbiscan fix`).
 - **Compares** two scans and reports what is new, resolved or worse (`pbiscan diff`).
@@ -59,6 +59,8 @@ You can pass either the `.pbip` file or the project folder. If a folder holds se
 | `DAX_EXCESSIVE_CALC_COLUMNS` | Medium | 100% | Tables with many calculated columns. |
 | `DAX_DUPLICATE_MEASURE` | Medium | 90% | Measures with the same formula. |
 | `DAX_UNUSED_MEASURE` | Advisory | 95% | Measures that no visual, filter, bookmark, calculation group, field parameter, role or other measure uses. |
+| `DAX_IFERROR_USAGE` | Advisory | 90% | Measures that call `IFERROR()` or `ISERROR()`, which can slow a measure and hide errors. |
+| `DAX_MISSING_FORMAT_STRING` | Advisory | 60% | Tables with visible measures that have no format string (one finding per table). Hidden, dynamically formatted and text-returning measures are skipped. |
 | `REPORT_VISUAL_BLOAT` | Medium | 100% | Pages with too many visuals. |
 | `REPORT_SLICER_BLOAT` | Medium | 100% | Pages with too many slicers. |
 | `REPORT_MISSING_MEASURE` | Medium | 90% | A visual or page filter that uses a measure nothing defines. |
@@ -163,6 +165,39 @@ To accept a finding on purpose, add it to `pbiscan.suppressions.json` next to th
   ]
 }
 ```
+
+## Custom rules
+
+Add your own naming and pattern checks to the config file, with no code. Each rule tests one text field against a regular expression and is scored, suppressed and exported like a built-in rule.
+
+```json
+"custom_rules": [
+  {
+    "id": "CUSTOM_MEASURE_PREFIX",
+    "scope": "measure",
+    "field": "name",
+    "op": "not_matches",
+    "pattern": "^m_",
+    "severity": "MEDIUM",
+    "title": "Measure name prefix",
+    "message": "Measure names must start with m_.",
+    "recommendation": "Rename the measure to start with m_."
+  }
+]
+```
+
+| Key | Meaning |
+|:---|:---|
+| `id` | Required. 3 to 64 characters of `A-Z`, `0-9` and `_`, starting with a letter. Cannot reuse a built-in rule id. |
+| `scope` | Required. `measure`, `calculated_column`, `table`, `column` (columns from the data source) or `page`. |
+| `field` | Required. `measure`: `name`, `table`, `expression`. `calculated_column`: `name`, `table`, `expression`, `data_type`. `table`: `name`, `partition_source`. `column`: `name`, `table`, `data_type`. `page`: `name`. |
+| `op` | Required. `matches` flags a value the pattern finds; `not_matches` flags a value it does not find. |
+| `pattern` | Required. A Python regular expression, searched anywhere in the value (use `^` and `$` to anchor). At most 500 characters. |
+| `severity` | Required. `CRITICAL`, `HIGH`, `MEDIUM`, `WARNING`, `ADVISORY` or `LOW`. Must have an entry in `deductions`. |
+| `message` | Required. What the finding says. |
+| `title`, `recommendation`, `ignore_case` | Optional. |
+
+Pass the file with `--config`, or save it as `.pbiscan.config.json` in the project folder. A config file replaces the default one, so start from a copy of `rules.config.json` and add `custom_rules` to it. A mistake in a rule (a typo in a key, a bad pattern) stops the scan with a message instead of skipping the rule. Auto-generated `LocalDateTable_*` tables are skipped. The in-browser Studio does not read config files, so it does not run custom rules; the command line, CI, the local Studio and the MCP server do.
 
 ## Limits worth knowing
 
