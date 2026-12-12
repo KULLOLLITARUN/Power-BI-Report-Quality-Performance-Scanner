@@ -27,6 +27,7 @@ from pbiscan.render.html_report import HtmlRenderer
 from pbiscan.render.sarif_report import SarifRenderer
 from pbiscan.render.junit_report import JUnitRenderer
 from pbiscan.rules.dax import (
+    _DEFAULT_SUSPICIOUS_PATTERNS,
     check_suspicious_dax,
     check_excessive_calc_columns,
     check_duplicate_measures,
@@ -45,6 +46,21 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "deductions": {"CRITICAL": 15, "HIGH": 10, "MEDIUM": 5, "WARNING": 3, "ADVISORY": 1, "LOW": 2},
     "thresholds": {"maxVisualsPerPage": 15, "maxSlicersPerPage": 6, "maxCalculatedColumnsPerTable": 4},
 }
+
+
+def default_config() -> dict[str, Any]:
+    """A complete copy of the built-in configuration, ready to save as a config file.
+
+    A scan with no config file behaves exactly as one with this config, so it is a safe place to
+    start from. `pbiscan config` prints it. It adds the suspicious-DAX patterns, which a scan
+    otherwise takes from the code, so they can be edited.
+    """
+    config = copy.deepcopy(DEFAULT_CONFIG)
+    config["dax_suspicious_patterns"] = [
+        {"pattern": pattern, "description": description}
+        for pattern, description in _DEFAULT_SUSPICIOUS_PATTERNS
+    ]
+    return config
 
 
 def resolve_config(
