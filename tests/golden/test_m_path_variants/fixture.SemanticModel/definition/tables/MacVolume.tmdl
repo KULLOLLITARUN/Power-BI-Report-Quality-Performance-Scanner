@@ -1,0 +1,11 @@
+table MacVolume
+	column Id = 1
+		dataType: int64
+
+	partition MacVolume-Partition = m
+		mode: import
+		source =
+			let
+				Source = Csv.Document(File.Contents("/Volumes/Data/orders.csv"))
+			in
+				Source

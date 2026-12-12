@@ -315,6 +315,6 @@ class TestCheckAutoDateTimeBloat:
 # Registry test
 # ---------------------------------------------------------------------------
 def test_model_rules_registry():
-    assert len(MODEL_RULES) == 7
+    assert len(MODEL_RULES) == 8
     assert check_hardcoded_data_sources in MODEL_RULES
     assert check_auto_datetime_bloat in MODEL_RULES

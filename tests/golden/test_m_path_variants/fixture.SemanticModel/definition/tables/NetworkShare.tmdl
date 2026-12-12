@@ -1,0 +1,11 @@
+table NetworkShare
+	column Id = 1
+		dataType: int64
+
+	partition NetworkShare-Partition = m
+		mode: import
+		source =
+			let
+				Source = Excel.Workbook(File.Contents("\\fileserver\reports\Sales.xlsx"), null, true)
+			in
+				Source

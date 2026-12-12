@@ -1,0 +1,11 @@
+table LookalikeSql
+	column Id = 1
+		dataType: int64
+
+	partition LookalikeSql-Partition = m
+		mode: import
+		source =
+			let
+				Source = Sql.Database("localhost-prod.contoso.com", "Sales")
+			in
+				Source

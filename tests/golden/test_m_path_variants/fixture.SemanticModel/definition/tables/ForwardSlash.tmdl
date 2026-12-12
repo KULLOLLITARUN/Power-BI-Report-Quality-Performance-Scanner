@@ -1,0 +1,11 @@
+table ForwardSlash
+	column Id = 1
+		dataType: int64
+
+	partition ForwardSlash-Partition = m
+		mode: import
+		source =
+			let
+				Source = Csv.Document(File.Contents("Z:/shared/orders.csv"))
+			in
+				Source

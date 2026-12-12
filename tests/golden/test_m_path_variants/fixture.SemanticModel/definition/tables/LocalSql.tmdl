@@ -1,0 +1,11 @@
+table LocalSql
+	column Id = 1
+		dataType: int64
+
+	partition LocalSql-Partition = m
+		mode: import
+		source =
+			let
+				Source = Sql.Database("localhost", "Sales")
+			in
+				Source

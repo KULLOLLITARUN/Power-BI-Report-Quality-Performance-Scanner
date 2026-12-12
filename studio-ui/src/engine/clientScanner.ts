@@ -552,7 +552,7 @@ export function parseDroppedPbip(files: DroppedFile[], projectName: string = "up
         title: 'No dedicated Date dimension table found',
         issue: 'No table is marked as a Date Table and no table matches date-dimension naming or data-category signals.',
         evidence: `Tables found: ${tables.map((t) => t.name).join(', ')}`,
-        impact: 'Without a marked Date table, time-intelligence DAX functions (e.g. TOTALYTD, SAMEPERIODLASTYEAR) may behave unpredictably.',
+        impact: 'Without a marked Date table, time-intelligence DAX functions (e.g. TOTALYTD, SAMEPERIODLASTYEAR) may behave unpredictably. This is a guess from table names and column categories, not a check of your data.',
         recommendation: 'Mark a dedicated table as the Date Table in Model view, or create one if missing.',
         location: undefined,
       });
@@ -569,7 +569,7 @@ export function parseDroppedPbip(files: DroppedFile[], projectName: string = "up
           title: 'Potential high-cardinality column',
           issue: `Column '${tbl.name}[${col.name}]' is a unique string/text column not used in any relationship.`,
           evidence: `${tbl.name}[${col.name}]: dataType=${col.data_type}, isUnique=${col.is_unique}, inRelationship=${col.in_relationship}`,
-          impact: 'High-cardinality string columns inflate VertiPaq dictionary size and memory footprint.',
+          impact: 'High-cardinality string columns inflate VertiPaq dictionary size and memory footprint. This is a guess from the column type and properties, not a count of its distinct values.',
           recommendation: 'Consider removing, hashing, or splitting the column if it is not needed for reporting.',
           location: `${tbl.name}[${col.name}]`,
         });
@@ -578,11 +578,10 @@ export function parseDroppedPbip(files: DroppedFile[], projectName: string = "up
   }
 
   // M006: Hardcoded Data Sources (Power Query M)
-  // Mirrors pbiscan.rules.model._LOCAL_USER_PATH_PATTERN exactly — requires a quoted
-  // drive-letter path through a known local workstation folder (users/documents/desktop/
-  // downloads/temp/tmp), or a quoted /users//home/ path. A bare "C:\" or "https://" is
-  // NOT enough (the latter false-positived against the old ad hoc substring checks).
-  const LOCAL_USER_PATH_PATTERN = /["'](?:[a-zA-Z]:[\\/](?:users|documents|desktop|downloads|temp|tmp)[^"']*|(?:\/users\/|\/home\/)[^"']*)["']/i;
+  // Mirrors pbiscan.rules.model._LOCAL_USER_PATH_PATTERN exactly: a quoted drive-letter path on
+  // any drive, or a quoted /users/, /home/ or /volumes/ path. A bare "C:\" or "https://" is NOT
+  // enough (the latter false-positived against the old ad hoc substring checks).
+  const LOCAL_USER_PATH_PATTERN = /["'](?:[a-zA-Z]:[\\/][^"']+|(?:\/users\/|\/home\/|\/volumes\/)[^"']*)["']/i;
   for (const src of mSources) {
     const s = src.source;
     if (LOCAL_USER_PATH_PATTERN.test(s)) {
@@ -596,6 +595,30 @@ export function parseDroppedPbip(files: DroppedFile[], projectName: string = "up
         location: `Table: ${src.table}`,
       });
     }
+  }
+
+  // M008: Network share or local server in a partition source (mirrors
+  // pbiscan.rules.model.check_local_or_network_sources).
+  const UNC_PATH_PATTERN = /"\\\\[^\\/"\s]+[\\/][^"]*"/g;
+  const LOCAL_SERVER_PATTERN =
+    /\b(?:Sql\.Databases?|PostgreSQL\.Database|MySQL\.Database|Oracle\.Database|AnalysisServices\.Databases?)\s*\(\s*("(?:localhost|127\.0\.0\.1|\(local\)|\.|\(localdb\))(?:[\\,:][^"]*)?")/gi;
+  for (const src of mSources) {
+    const found = [
+      ...[...src.source.matchAll(UNC_PATH_PATTERN)].map((m) => m[0]),
+      ...[...src.source.matchAll(LOCAL_SERVER_PATTERN)].map((m) => m[1]),
+    ];
+    if (!found.length) continue;
+    const shown = found.slice(0, 3).join(', ');
+    const more = found.length > 3 ? ` and ${found.length - 3} more` : '';
+    findings.push({
+      ...ruleMeta('M_LOCAL_OR_NETWORK_SOURCE'),
+      title: 'Network share or local server in a data source',
+      issue: `Table '${src.table}' reads from a network share or a database server on this machine.`,
+      evidence: `Table '${src.table}' reads from a network share or local server: ${shown}${more}`,
+      impact: 'A refresh in the Power BI service needs a gateway that can reach the share, or that runs on the server itself.',
+      recommendation: 'Check the gateway can reach it, or move the data to a cloud source and use a parameter for the path or server.',
+      location: `Table: ${src.table}`,
+    });
   }
 
   // M007: Auto-Date Tables (mirrors pbiscan.rules.model.check_auto_datetime_bloat —
@@ -1743,6 +1766,7 @@ export const RULE_CATALOG: Record<string, RuleMeta> = {
   MODEL_FACT_TO_FACT: { category: 'model', severity: 'ADVISORY', confidence: 60 },
   M_HARDCODED_DATA_SOURCE: { category: 'model', severity: 'HIGH', confidence: 95 },
   MODEL_AUTO_DATETIME_BLOAT: { category: 'model', severity: 'MEDIUM', confidence: 100 },
+  M_LOCAL_OR_NETWORK_SOURCE: { category: 'model', severity: 'ADVISORY', confidence: 70 },
   DAX_SUSPICIOUS_PATTERN: { category: 'dax', severity: 'ADVISORY', confidence: 65 },
   DAX_EXCESSIVE_CALC_COLUMNS: { category: 'dax', severity: 'MEDIUM', confidence: 100 },
   DAX_DUPLICATE_MEASURE: { category: 'dax', severity: 'MEDIUM', confidence: 90 },
