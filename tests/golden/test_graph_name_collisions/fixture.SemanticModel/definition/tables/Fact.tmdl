@@ -1,0 +1,13 @@
+table Fact
+	column Amount
+		dataType: int64
+		sourceColumn: Amount
+
+	measure Total = Fact[Margin] * 2
+		formatString: 0
+
+	measure Margin = SUM(Fact[Amount])
+		formatString: 0
+
+	measure Orphan = 1
+		formatString: 0

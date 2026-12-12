@@ -228,19 +228,24 @@ class ScanResult:
         dax_nodes = []
         dax_edges = []
         if dax_graph:
+            # A node is named by its graph key: its own name, or Table[Name] for a calculated column
+            # that shares a name with another object, so every node and edge endpoint is unique.
             for node_name, node in dax_graph.nodes.items():
-                meas_expr = next((m.expression for m in report.dax.measures if m.name.lower() == node.name.lower()), "")
+                meas_expr = next(
+                    (m.expression for m in report.dax.measures if node.kind == "measure" and m.name.lower() == node.name.lower()),
+                    "",
+                )
                 dax_nodes.append({
-                    "name": node.name,
+                    "name": node_name,
                     "table": node.table,
                     "kind": node.kind,
                     "expression": meas_expr,
-                    "references": list(dax_graph.references(node.name)),
-                    "referenced_by": list(dax_graph.referenced_by(node.name)),
+                    "references": list(dax_graph.references(node_name)),
+                    "referenced_by": list(dax_graph.referenced_by(node_name)),
                 })
-                for target in dax_graph.references(node.name):
+                for target in dax_graph.references(node_name):
                     dax_edges.append({
-                        "source": node.name,
+                        "source": node_name,
                         "target": target,
                     })
 

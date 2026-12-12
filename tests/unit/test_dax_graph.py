@@ -165,3 +165,63 @@ class TestDuplicateNormalisation:
     def test_quote_inside_a_name_does_not_start_a_literal(self):
         from pbiscan.rules.dax import _normalise_expression as norm
         assert norm('SUM(\'T "x"\'[A]) + "Q"') == norm('sum(\'t "x"\'[a]) + "Q"')
+
+
+class TestSharedNames:
+    """Objects that share a name stay separate nodes; a measure keeps its plain name."""
+
+    def test_calculated_columns_with_the_same_name_stay_separate(self):
+        dax = DaxDictionary(
+            measures=[Measure("Base", "F", "1"), Measure("Other", "F", "2")],
+            calculated_columns=[
+                CalculatedColumn("Code", "T1", '[Base] & "a"'),
+                CalculatedColumn("Code", "T2", '[Other] & "b"'),
+            ],
+        )
+        graph = build_dax_graph(dax)
+        assert graph.references("T1[Code]") == {"Base"}
+        assert graph.references("T2[Code]") == {"Other"}
+        assert graph.referenced_by("Base") == {"T1[Code]"}
+        assert "Code" not in graph.nodes
+
+    def test_a_calculated_column_does_not_replace_a_measure_of_the_same_name(self):
+        dax = DaxDictionary(
+            measures=[Measure("Margin", "Fact", "1"), Measure("Total", "Fact", "Fact[Margin] * 2")],
+            calculated_columns=[CalculatedColumn("Margin", "Dim", "Dim[A] - Dim[B]")],
+        )
+        graph = build_dax_graph(dax)
+        assert graph.nodes["Margin"].kind == "measure"
+        assert graph.nodes["Dim[Margin]"].kind == "calculated_column"
+        assert graph.references("Total") == {"Margin"}
+        assert graph.is_reachable_from_visual("Margin", {"Total"})
+
+    def test_a_bare_reference_links_to_every_object_with_that_name(self):
+        """Over-linking only makes things look more used, which is the safe direction."""
+        dax = DaxDictionary(
+            measures=[Measure("Margin", "Fact", "1"), Measure("Total", "Fact", "[Margin] * 2")],
+            calculated_columns=[CalculatedColumn("Margin", "Dim", "1")],
+        )
+        assert build_dax_graph(dax).references("Total") == {"Margin", "Dim[Margin]"}
+
+    def test_a_qualified_reference_picks_only_the_object_in_that_table(self):
+        dax = DaxDictionary(
+            measures=[Measure("Total", "Fact", "Dim[Margin] * 2")],
+            calculated_columns=[CalculatedColumn("Margin", "Dim", "1"), CalculatedColumn("Margin", "Other", "1")],
+        )
+        assert build_dax_graph(dax).references("Total") == {"Dim[Margin]"}
+
+    def test_names_that_differ_only_in_case_count_as_shared(self):
+        dax = DaxDictionary(
+            measures=[Measure("Total", "Fact", "[code]")],
+            calculated_columns=[CalculatedColumn("Code", "T1", "1"), CalculatedColumn("code", "T2", "1")],
+        )
+        graph = build_dax_graph(dax)
+        assert set(graph.nodes) == {"Total", "T1[Code]", "T2[code]"}
+        assert graph.references("Total") == {"T1[Code]", "T2[code]"}
+
+    def test_cycles_through_a_shared_name_are_still_found(self):
+        dax = DaxDictionary(
+            measures=[Measure("Margin", "Fact", "Dim[Margin]")],
+            calculated_columns=[CalculatedColumn("Margin", "Dim", "Fact[Margin]")],
+        )
+        assert build_dax_graph(dax).find_cycles() != []

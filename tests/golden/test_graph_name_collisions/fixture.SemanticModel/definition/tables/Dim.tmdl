@@ -1,0 +1,11 @@
+table Dim
+	column A
+		dataType: int64
+		sourceColumn: A
+
+	column B
+		dataType: int64
+		sourceColumn: B
+
+	column Margin = Dim[A] - Dim[B]
+		dataType: int64

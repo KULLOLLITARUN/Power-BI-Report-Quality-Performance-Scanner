@@ -92,3 +92,56 @@ describe('qualified references', () => {
     expect([...buildDaxGraph([sales, total], []).references('Total')]).toEqual(['Sales']);
   });
 });
+
+describe('shared names', () => {
+  it('keeps calculated columns with the same name as separate nodes', () => {
+    const measures = [
+      { name: 'Base', table: 'F', expression: '1' },
+      { name: 'Other', table: 'F', expression: '2' },
+    ];
+    const cols = [
+      { name: 'Code', table: 'T1', expression: '[Base] & "a"' },
+      { name: 'Code', table: 'T2', expression: '[Other] & "b"' },
+    ];
+    const graph = buildDaxGraph(measures, cols);
+    expect([...graph.references('T1[Code]')]).toEqual(['Base']);
+    expect([...graph.references('T2[Code]')]).toEqual(['Other']);
+    expect([...graph.referencedBy('Base')]).toEqual(['T1[Code]']);
+    expect(graph.nodes.has('Code')).toBe(false);
+  });
+
+  it('does not let a calculated column replace a measure of the same name', () => {
+    const measures = [
+      { name: 'Margin', table: 'Fact', expression: '1' },
+      { name: 'Total', table: 'Fact', expression: 'Fact[Margin] * 2' },
+    ];
+    const graph = buildDaxGraph(measures, [{ name: 'Margin', table: 'Dim', expression: 'Dim[A] - Dim[B]' }]);
+    expect(graph.nodes.get('Margin')!.kind).toBe('measure');
+    expect(graph.nodes.get('Dim[Margin]')!.kind).toBe('calculated_column');
+    expect([...graph.references('Total')]).toEqual(['Margin']);
+    expect(graph.isReachableFromVisual('Margin', new Set(['Total']))).toBe(true);
+  });
+
+  it('links a bare reference to every object with that name, and a qualified one to its table only', () => {
+    const cols = [
+      { name: 'Margin', table: 'Dim', expression: '1' },
+      { name: 'Margin', table: 'Other', expression: '1' },
+    ];
+    const bare = buildDaxGraph([{ name: 'Total', table: 'Fact', expression: '[Margin]' }], cols);
+    expect([...bare.references('Total')].sort()).toEqual(['Dim[Margin]', 'Other[Margin]']);
+    const qualified = buildDaxGraph([{ name: 'Total', table: 'Fact', expression: 'Dim[Margin]' }], cols);
+    expect([...qualified.references('Total')]).toEqual(['Dim[Margin]']);
+  });
+
+  it('exports each node once under its key, with expressions only on measures', () => {
+    const measures = [
+      { name: 'Margin', table: 'Fact', expression: '1' },
+      { name: 'Total', table: 'Fact', expression: 'Fact[Margin] * 2' },
+    ];
+    const out = serializeDaxGraph(buildDaxGraph(measures, [{ name: 'Margin', table: 'Dim', expression: '2' }]), measures);
+    const names = out.nodes.map((n) => n.name);
+    expect(names).toEqual(['Margin', 'Total', 'Dim[Margin]']);
+    expect(out.nodes.find((n) => n.name === 'Dim[Margin]')!.expression).toBe('');
+    expect(out.edges).toEqual([{ source: 'Total', target: 'Margin' }]);
+  });
+});

@@ -1,0 +1,7 @@
+model Model
+	culture: en-US
+
+ref table Fact
+ref table Dim
+ref table T1
+ref table T2

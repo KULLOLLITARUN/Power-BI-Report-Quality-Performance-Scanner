@@ -1,0 +1,13 @@
+table T1
+	column Id
+		dataType: int64
+		sourceColumn: Id
+
+	column Code = [Base] & "a"
+		dataType: string
+
+	measure UsesT1 = COUNTROWS(FILTER(T1, T1[Code] = "x"))
+		formatString: 0
+
+	measure Base = 1
+		formatString: 0
