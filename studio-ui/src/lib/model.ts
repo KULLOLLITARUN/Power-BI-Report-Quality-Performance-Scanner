@@ -59,10 +59,25 @@ function escapeRe(s: string) {
 
 /** Table names mentioned in a finding's location/evidence/issue text, longest names first so "FactSales" wins over "Sales". */
 export function tablesInText(text: string, tableNames: string[]): string[] {
+  return tablesInTextSorted(text, [...tableNames].sort((a, b) => b.length - a.length));
+}
+
+// findingTargets runs once per finding; sorting every table name each time was a large share of its cost.
+const sortedNames = new WeakMap<object, string[]>();
+function longestFirst(tables: { name: string }[]): string[] {
+  let v = sortedNames.get(tables);
+  if (!v) { v = tables.map((t) => t.name).sort((a, b) => b.length - a.length); sortedNames.set(tables, v); }
+  return v;
+}
+
+function tablesInTextSorted(text: string, longestFirstNames: string[]): string[] {
   if (!text) return [];
   let rest = text;
   const found: string[] = [];
-  for (const name of [...tableNames].sort((a, b) => b.length - a.length)) {
+  for (const name of longestFirstNames) {
+    // The pattern is case-sensitive and needs the literal name, so a plain substring test rules out
+    // nearly every table without building a RegExp (this ran tables x findings times: 30 s on 400 tables).
+    if (!rest.includes(name)) continue;
     const re = new RegExp(`(^|[^\\w])'?${escapeRe(name)}'?(?=$|[^\\w])`, 'g');
     if (re.test(rest)) {
       found.push(name);
@@ -80,7 +95,6 @@ export interface FindingTargets {
 }
 
 export function findingTargets(f: AuditFinding, scan: ScanResult): FindingTargets {
-  const tableNames = (scan.tables || []).map((t) => t.name);
   const text = [f.location, f.evidence, f.issue].filter(Boolean).join('  ');
   const out: FindingTargets = { tables: [], rels: [], page: null, measure: null };
 
@@ -101,7 +115,7 @@ export function findingTargets(f: AuditFinding, scan: ScanResult): FindingTarget
     return out;
   }
 
-  out.tables = tablesInText(text, tableNames);
+  out.tables = tablesInTextSorted(text, longestFirst(scan.tables || []));
   if (out.measure && !out.tables.includes(out.measure.table)) out.tables.push(out.measure.table);
 
   if (f.category === 'model' && out.tables.length >= 2) {

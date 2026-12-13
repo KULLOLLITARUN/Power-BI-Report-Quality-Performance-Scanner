@@ -492,6 +492,7 @@ code, pre, .mono { font-family: var(--f-mono); }
 .btn-water .lbl { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 8px; }
 .loading .orb { position: relative; width: 76px; height: 76px; border-radius: 50%; overflow: hidden; border: 2px solid var(--accent); background: var(--accent-soft); }
 .loading .orb .water { color: var(--accent); }
+.water.level .level { transition: transform .3s linear; transform: translate3d(0, calc((1 - var(--p, 0)) * 100%), 0); }
 .water.loop .level { transition: none; animation: water-rise 9s cubic-bezier(.15, .7, .3, 1) forwards; }
 @keyframes water-rise { from { transform: translate3d(0, 100%, 0); } to { transform: translate3d(0, 14%, 0); } }
 .map-skel { min-height: 320px; border-radius: var(--radius-lg); background: var(--soft); animation: skel 1.4s ease-in-out infinite; }
@@ -685,4 +686,5 @@ details.disclosure[open] > summary svg { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
   .water.loop .level { transform: translate3d(0, 45%, 0); }
+  .water.level .level { transition: none; }
 }

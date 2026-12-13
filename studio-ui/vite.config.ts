@@ -32,6 +32,7 @@ export default defineConfig({
       },
     },
   },
+  worker: { format: 'es' },
   build: {
     outDir: process.env.NETLIFY ? 'dist' : '../pbiscan/studio/dist',
     emptyOutDir: true,

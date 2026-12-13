@@ -3,7 +3,7 @@ import { ArrowLeft, CircleX, FolderDown } from 'lucide-react';
 import type { AuditFinding, ScanResult } from './types';
 import { apiFetch, hasStudioToken } from './utils/api';
 import { useTheme } from './hooks/useTheme';
-import { parseDroppedPbip } from './engine/clientScanner';
+import { scanFilesOffThread } from './lib/scanClient';
 import { SAMPLE_BANANAS_REPORT, SAMPLE_ENTERPRISE_REPORT, sampleHistory } from './data/sampleReports';
 import { readDataTransfer, readFileList, type ReadFolderResult } from './lib/files';
 import { recordScan, shortTime, type HistoryPoint } from './lib/history';
@@ -23,8 +23,6 @@ import { AgentScreen } from './screens/AgentScreen';
 
 type Mode = 'local' | 'browser' | 'demo';
 const TAB_IDS = new Set<string>(TABS.map((t) => t.id));
-/** Let the browser paint the loading state before a long synchronous parse starts. */
-const nextPaint = () => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 const tabFromHash = (): TabId => {
   const h = window.location.hash.replace('#', '');
   return (TAB_IDS.has(h) ? h : 'overview') as TabId;
@@ -47,6 +45,7 @@ const Studio: React.FC = () => {
   const [scannedAt, setScannedAt] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryPoint[]>([]);
   const [loading, setLoading] = useState(false);
+  const [progress, setProgress] = useState<{ fraction: number; label: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTabState] = useState<TabId>(tabFromHash);
   const [dragging, setDragging] = useState(false);
@@ -117,16 +116,20 @@ const Studio: React.FC = () => {
     }
   }, [finishScan]);
 
-  const scanFiles = useCallback((read: ReadFolderResult) => {
+  const scanFiles = useCallback(async (read: ReadFolderResult) => {
     if (!read.files.length) {
       setError('That folder has no Power BI project files (.pbip, .tmdl, .bim or report JSON). Pick the folder that contains the .pbip file.');
       return;
     }
+    setProgress({ fraction: 0, label: 'Reading project files' });
     try {
-      const result = parseDroppedPbip(read.files, read.projectName);
+      // The parse runs in a worker, so the loading animation and the page stay responsive.
+      const result = await scanFilesOffThread(read.files, read.projectName, (fraction, label) => setProgress({ fraction, label }));
       finishScan(result, read.projectName, 'browser', false);
     } catch (e) {
       setError(`Could not read this project: ${errorMessage(e)}`);
+    } finally {
+      setProgress(null);
     }
   }, [finishScan]);
 
@@ -174,8 +177,7 @@ const Studio: React.FC = () => {
     setLoading(true);
     try {
       const read = await readFileList(list);
-      await nextPaint();
-      scanFiles(read);
+      await scanFiles(read);
     } catch (err) {
       setError(`Could not read the folder: ${errorMessage(err)}`);
     } finally {
@@ -215,8 +217,7 @@ const Studio: React.FC = () => {
       setLoading(true);
       try {
         const read = await readDataTransfer(e.dataTransfer.items);
-        await nextPaint();
-        scanFiles(read);
+        await scanFiles(read);
       } catch (err) {
         setError(`Could not read the dropped folder: ${errorMessage(err)}`);
       } finally {
@@ -309,9 +310,9 @@ const Studio: React.FC = () => {
   if (loading) {
     body = (
       <div className="loading" role="status">
-        <div className="orb" aria-hidden="true"><WaterFill mode="loop" /></div>
-        <strong>Reading the model, DAX and report pages…</strong>
-        <span className="muted">Large models can take a few seconds.</span>
+        <div className="orb" aria-hidden="true"><WaterFill mode={progress ? 'level' : 'loop'} fraction={progress?.fraction} /></div>
+        <strong>{progress ? `${progress.label}…` : 'Reading the model, DAX and report pages…'}</strong>
+        <span className="muted">{progress ? `${Math.round(progress.fraction * 100)}%` : 'Large models can take a few seconds.'}</span>
       </div>
     );
   } else if (standalone) {
