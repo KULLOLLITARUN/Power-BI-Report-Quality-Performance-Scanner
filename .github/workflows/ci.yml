@@ -109,7 +109,7 @@ jobs:
       - name: Fail if committed pbiscan/studio/dist differs from a fresh build
         run: |
           if [ -n "$(git status --porcelain -- pbiscan/studio/dist)" ]; then
-            echo "::error title=Stale Studio bundle::pbiscan/studio/dist does not match studio-ui sources. Rebuild it (README > Automated Testing) and commit the result."
+            echo "::error title=Stale Studio bundle::pbiscan/studio/dist does not match studio-ui sources. Run `python tools/rebuild_studio.py` and commit the result (see CONTRIBUTING.md)."
             git status --porcelain -- pbiscan/studio/dist
             exit 1
           fi

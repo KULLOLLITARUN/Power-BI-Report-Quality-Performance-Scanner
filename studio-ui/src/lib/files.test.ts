@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readDataTransfer, readFileList } from './files';
+import { readDataTransfer, readFileList, unsupportedFileMessage } from './files';
 
 // Minimal stand-ins for the browser's File System entries and DataTransferItemList.
 type Tree = { [name: string]: string | Tree };
@@ -74,6 +74,25 @@ describe('readDataTransfer (drag and drop)', () => {
   it('returns no files for a folder with nothing to scan', async () => {
     const out = await readDataTransfer(items([dirEntry('Photos', { 'a.jpg': '', 'b.png': '' })]));
     expect(out.files).toEqual([]);
+    expect(out.unsupported).toEqual([]);
+  });
+
+  it('notes packaged Power BI files it cannot read, wherever they sit in a dropped folder', async () => {
+    const out = await readDataTransfer(items([dirEntry('Reports', { 'Sales.pbix': 'zip', archive: { 'Old.PBIT': 'zip', 'notes.txt': '' } })]));
+    expect(out.files).toEqual([]);
+    expect(out.unsupported.sort()).toEqual(['Old.PBIT', 'Sales.pbix']);
+  });
+
+  it('notes a .pbix dropped on its own, without a folder', async () => {
+    const out = await readDataTransfer(items([], [new File(['zip'], 'Sales.pbix')]));
+    expect(out.files).toEqual([]);
+    expect(out.unsupported).toEqual(['Sales.pbix']);
+  });
+
+  it('still reads a project that sits beside a .pbix', async () => {
+    const out = await readDataTransfer(items([dirEntry('Both', { 'Sales.pbix': 'zip', ...project })]));
+    expect(out.files.length).toBeGreaterThan(0);
+    expect(out.unsupported).toEqual(['Sales.pbix']);
   });
 });
 
@@ -88,5 +107,34 @@ describe('readFileList (folder picker)', () => {
     const out = await readFileList(list as unknown as FileList);
     expect(out.files.map((f) => f.path)).toEqual(['Sales/Sales.pbip', 'Sales/x/Sales.tmdl']);
     expect(out.projectName).toBe('Sales.pbip');
+  });
+
+  it('notes a .pbix in the picked folder', async () => {
+    const out = await readFileList([new File(['zip'], 'Sales.pbix')] as unknown as FileList);
+    expect(out.files).toEqual([]);
+    expect(out.unsupported).toEqual(['Sales.pbix']);
+  });
+});
+
+describe('unsupportedFileMessage', () => {
+  it('says nothing when no packaged file was seen', () => {
+    expect(unsupportedFileMessage([])).toBeNull();
+  });
+
+  it('explains how to turn a .pbix or .pbit into a project', () => {
+    for (const name of ['Sales.pbix', 'Sales.pbit']) {
+      const msg = unsupportedFileMessage([name])!;
+      expect(msg).toContain(`'${name}' is a packaged Power BI file (.${name.split('.')[1]})`);
+      expect(msg).toContain('File > Save as');
+      expect(msg).toContain('Power BI Project (.pbip)');
+    }
+  });
+
+  it('counts the others when there are several', () => {
+    expect(unsupportedFileMessage(['A.pbix', 'B.pbix', 'C.pbix'])).toContain('(2 more like it in this folder)');
+  });
+
+  it('names a .vpax for what it is', () => {
+    expect(unsupportedFileMessage(['m.vpax'])).toContain('VertiPaq Analyzer');
   });
 });

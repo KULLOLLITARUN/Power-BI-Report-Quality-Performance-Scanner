@@ -71,6 +71,7 @@ export const Landing: React.FC<Props> = ({ hasBackend, dragging, onOpen, onBrows
           <div className="facts">
             <span className="chip"><ShieldCheck size={12} aria-hidden="true" />{hasBackend ? 'Runs on this machine' : 'Files stay in this browser tab'}</span>
             <span className="chip">TMDL, model.bim, PBIR and report.json</span>
+            <span className="chip" title="In Power BI Desktop: File > Save as > Power BI Project (.pbip)">Not .pbix: save it as a .pbip project first</span>
           </div>
         </div>
         <div className="panel hero-card">
