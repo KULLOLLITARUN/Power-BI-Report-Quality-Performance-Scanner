@@ -5,7 +5,7 @@ import { apiFetch, hasStudioToken } from './utils/api';
 import { useTheme } from './hooks/useTheme';
 import { scanFilesOffThread } from './lib/scanClient';
 import { SAMPLE_BANANAS_REPORT, SAMPLE_ENTERPRISE_REPORT, sampleHistory } from './data/sampleReports';
-import { readDataTransfer, readFileList, type ReadFolderResult } from './lib/files';
+import { readDataTransfer, readFileList, unsupportedFileMessage, type ReadFolderResult } from './lib/files';
 import { recordScan, shortTime, type HistoryPoint } from './lib/history';
 import { Rail, TabBar, TopBar, TABS, type TabId } from './components/Shell';
 import { FileBrowserModal } from './components/FileBrowserModal';
@@ -118,7 +118,8 @@ const Studio: React.FC = () => {
 
   const scanFiles = useCallback(async (read: ReadFolderResult) => {
     if (!read.files.length) {
-      setError('That folder has no Power BI project files (.pbip, .tmdl, .bim or report JSON). Pick the folder that contains the .pbip file.');
+      setError(unsupportedFileMessage(read.unsupported)
+        ?? 'That folder has no Power BI project files (.pbip, .tmdl, .bim or report JSON). Pick the folder that contains the .pbip file.');
       return;
     }
     setProgress({ fraction: 0, label: 'Reading project files' });
