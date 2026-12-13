@@ -81,13 +81,15 @@ export class DaxDependencyGraph {
 /** The `dax_graph` block of a scan result, shaped like ScanResult.to_dict() in pbiscan/service.py. */
 export function serializeDaxGraph(graph: DaxDependencyGraph, measures: DaxObject[]) {
   const expressions = new Map(measures.map((m) => [m.name.toLowerCase(), m.expression]));
-  const nodes = [...graph.nodes.values()].map((n) => ({
-    name: n.name,
+  // A node is named by its graph key: its own name, or Table[Name] for a calculated column that shares a
+  // name with another object, so every node and edge endpoint is unique. Mirrors ScanResult.to_dict().
+  const nodes = [...graph.nodes.entries()].map(([key, n]) => ({
+    name: key,
     table: n.table,
     kind: n.kind,
-    expression: expressions.get(n.name.toLowerCase()) ?? '',
-    references: [...graph.references(n.name)],
-    referenced_by: [...graph.referencedBy(n.name)],
+    expression: n.kind === 'measure' ? (expressions.get(n.name.toLowerCase()) ?? '') : '',
+    references: [...graph.references(key)],
+    referenced_by: [...graph.referencedBy(key)],
   }));
   const edges = nodes.flatMap((n) => n.references.map((target) => ({ source: n.name, target })));
   const cycles = graph.findCycles();
@@ -121,40 +123,52 @@ export function bracketRefs(expression: string): { table: string | null; name: s
   }));
 }
 
+/**
+ * Mirrors pbiscan.canonical.dax_graph.build_dax_graph. A node is keyed by its name, except that a
+ * calculated column whose name is also used by another measure or column is keyed `Table[Name]`, so
+ * objects that share a name stay separate nodes. A measure always keeps its plain name.
+ */
 export function buildDaxGraph(measures: DaxObject[], calcColumns: DaxObject[]): DaxDependencyGraph {
   const graph = new DaxDependencyGraph();
+  const objects = [
+    ...measures.map((o) => ({ ...o, kind: 'measure' as const })),
+    ...calcColumns.map((o) => ({ ...o, kind: 'calculated_column' as const })),
+  ];
 
-  for (const m of measures) {
-    graph.nodes.set(m.name, { name: m.name, table: m.table, kind: 'measure' });
-    graph.edges.set(m.name, new Set());
-    graph.reverseEdges.set(m.name, new Set());
+  const usesOfName = new Map<string, number>();
+  for (const o of objects) usesOfName.set(o.name.toLowerCase(), (usesOfName.get(o.name.toLowerCase()) ?? 0) + 1);
+
+  const keys: string[] = [];
+  const candidates = new Map<string, string[]>(); // lower-case name -> keys of the objects with that name
+  for (const o of objects) {
+    const shared = (usesOfName.get(o.name.toLowerCase()) ?? 0) > 1;
+    const key = shared && o.kind === 'calculated_column' ? `${o.table}[${o.name}]` : o.name;
+    keys.push(key);
+    graph.nodes.set(key, { name: o.name, table: o.table, kind: o.kind });
+    graph.edges.set(key, new Set());
+    graph.reverseEdges.set(key, new Set());
+    const list = candidates.get(o.name.toLowerCase()) ?? [];
+    if (!list.includes(key)) list.push(key);
+    candidates.set(o.name.toLowerCase(), list);
   }
-  for (const cc of calcColumns) {
-    graph.nodes.set(cc.name, { name: cc.name, table: cc.table, kind: 'calculated_column' });
-    graph.edges.set(cc.name, new Set());
-    graph.reverseEdges.set(cc.name, new Set());
-  }
 
-  const nameLookup = new Map<string, string>();
-  for (const n of graph.nodes.keys()) nameLookup.set(n.toLowerCase(), n);
-
-  const extractEdges = (sourceName: string, expression: string) => {
-    if (!expression) return;
-    for (const { table, name } of bracketRefs(expression)) {
-      const refClean = name.trim();
-      const targetName = nameLookup.get(refClean.toLowerCase());
-      // `Table[Name]` is the object called Name in that table; a same-named column elsewhere is no link.
-      const targetTable = targetName ? graph.nodes.get(targetName)!.table : '';
-      if (table && targetTable && table.toLowerCase() !== targetTable.toLowerCase()) continue;
-      if (targetName && targetName !== sourceName) {
-        graph.edges.get(sourceName)!.add(targetName);
-        graph.reverseEdges.get(targetName)!.add(sourceName);
+  // `Table[Name]` can only mean the object called Name in that table; a same-named column elsewhere is no
+  // link. A bare [Name] could mean any object with that name, so it links to all of them: that can only
+  // make something look more used, never less.
+  objects.forEach((o, i) => {
+    const sourceKey = keys[i];
+    if (!o.expression) return;
+    for (const { table, name } of bracketRefs(o.expression)) {
+      for (const targetKey of candidates.get(name.trim().toLowerCase()) ?? []) {
+        const targetTable = graph.nodes.get(targetKey)!.table;
+        if (table && targetTable && table.toLowerCase() !== targetTable.toLowerCase()) continue;
+        if (targetKey !== sourceKey) {
+          graph.edges.get(sourceKey)!.add(targetKey);
+          graph.reverseEdges.get(targetKey)!.add(sourceKey);
+        }
       }
     }
-  };
-
-  for (const m of measures) extractEdges(m.name, m.expression);
-  for (const cc of calcColumns) extractEdges(cc.name, cc.expression);
+  });
 
   return graph;
 }

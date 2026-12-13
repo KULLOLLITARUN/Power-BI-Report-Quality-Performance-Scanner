@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/1.2.0/schema.json",
+  "name": "v1",
+  "visual": {
+    "visualType": "card",
+    "query": {"queryState": {"Values": {"projections": [
+      {"queryRef": "Fact.Total", "field": {"Measure": {"Expression": {"SourceRef": {"Entity": "Fact"}}, "Property": "Total"}}},
+      {"queryRef": "T1.UsesT1", "field": {"Measure": {"Expression": {"SourceRef": {"Entity": "T1"}}, "Property": "UsesT1"}}}
+    ]}}}
+  }
+}

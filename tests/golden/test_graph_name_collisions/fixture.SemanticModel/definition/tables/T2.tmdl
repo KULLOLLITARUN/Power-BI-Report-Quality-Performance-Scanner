@@ -1,0 +1,10 @@
+table T2
+	column Id
+		dataType: int64
+		sourceColumn: Id
+
+	column Code = [Other] & "b"
+		dataType: string
+
+	measure Other = 2
+		formatString: 0

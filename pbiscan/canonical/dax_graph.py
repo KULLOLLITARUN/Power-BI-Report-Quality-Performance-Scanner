@@ -144,40 +144,48 @@ class DaxDependencyGraph:
 
 
 def build_dax_graph(dax_dict: DaxDictionary) -> DaxDependencyGraph:
-    """Build a DaxDependencyGraph from a DaxDictionary."""
+    """Build a DaxDependencyGraph from a DaxDictionary.
+
+    A node is keyed by its name, except that a calculated column whose name is also used by another
+    measure or column is keyed `Table[Name]`, so objects that share a name stay separate nodes.
+    Measure names are unique across the model, so a measure always keeps its plain name.
+    """
+    # 1. Collect every object, then decide each key
+    objects: list[tuple[str, str, str, str]] = [  # (name, table, kind, expression)
+        (m.name, m.table, "measure", m.expression) for m in dax_dict.measures
+    ] + [
+        (cc.name, cc.table, "calculated_column", cc.expression) for cc in dax_dict.calculated_columns
+    ]
+    uses_of_name: dict[str, int] = {}
+    for name, _table, _kind, _expr in objects:
+        uses_of_name[name.lower()] = uses_of_name.get(name.lower(), 0) + 1
+
     nodes: dict[str, DaxNode] = {}
     edges: dict[str, set[str]] = {}
     reverse_edges: dict[str, set[str]] = {}
-
-    # 1. Register all nodes
-    for m in dax_dict.measures:
-        nodes[m.name] = DaxNode(name=m.name, table=m.table, kind="measure")
-        edges[m.name] = set()
-        reverse_edges[m.name] = set()
-
-    for cc in dax_dict.calculated_columns:
-        nodes[cc.name] = DaxNode(name=cc.name, table=cc.table, kind="calculated_column")
-        edges[cc.name] = set()
-        reverse_edges[cc.name] = set()
-
-    all_names = set(nodes.keys())
-    # Case-insensitive lookup map: lower_name -> canonical_name
-    name_lookup = {n.lower(): n for n in all_names}
+    keys: list[str] = []
+    candidates: dict[str, list[str]] = {}   # lower-case name -> the keys of the objects with that name
+    for name, table, kind, _expr in objects:
+        shared = uses_of_name[name.lower()] > 1
+        key = f"{table}[{name}]" if shared and kind == "calculated_column" else name
+        keys.append(key)
+        nodes[key] = DaxNode(name=name, table=table, kind=kind)
+        edges[key] = set()
+        reverse_edges[key] = set()
+        if key not in candidates.setdefault(name.lower(), []):
+            candidates[name.lower()].append(key)
 
     # 2. Extract edges via [Name] matching in expressions
-    for m in dax_dict.measures:
-        _extract_edges_for_expr(m.name, m.expression, name_lookup, nodes, edges, reverse_edges)
-
-    for cc in dax_dict.calculated_columns:
-        _extract_edges_for_expr(cc.name, cc.expression, name_lookup, nodes, edges, reverse_edges)
+    for key, (_name, _table, _kind, expression) in zip(keys, objects):
+        _extract_edges_for_expr(key, expression, candidates, nodes, edges, reverse_edges)
 
     return DaxDependencyGraph(nodes=nodes, edges=edges, reverse_edges=reverse_edges)
 
 
 def _extract_edges_for_expr(
-    source_name: str,
+    source_key: str,
     expression: str,
-    name_lookup: dict[str, str],
+    candidates: dict[str, list[str]],
     nodes: dict[str, DaxNode],
     edges: dict[str, set[str]],
     reverse_edges: dict[str, set[str]],
@@ -185,15 +193,14 @@ def _extract_edges_for_expr(
     if not expression:
         return
 
-    # Extract all bracketed identifiers [Identifier]. `Table[Name]` can only mean the object
-    # called Name in that table; a column of another table that shares the name is not a link.
+    # `Table[Name]` can only mean the object called Name in that table; a column of another table that
+    # shares the name is not a link. A bare `[Name]` could mean any object with that name, so it links to
+    # all of them: that can only make something look more used, never less.
     for table, raw_ref in bracket_refs(expression):
-        ref_lower = raw_ref.strip().lower()
-        if ref_lower in name_lookup:
-            target_name = name_lookup[ref_lower]
-            target_table = nodes[target_name].table
+        for target_key in candidates.get(raw_ref.strip().lower(), []):
+            target_table = nodes[target_key].table
             if table and target_table and table.lower() != target_table.lower():
                 continue
-            if target_name != source_name:
-                edges[source_name].add(target_name)
-                reverse_edges[target_name].add(source_name)
+            if target_key != source_key:
+                edges[source_key].add(target_key)
+                reverse_edges[target_key].add(source_key)
