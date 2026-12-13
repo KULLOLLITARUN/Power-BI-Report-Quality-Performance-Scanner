@@ -143,8 +143,10 @@ export function severityIndex(scan: ScanResult, findings: AuditFinding[]) {
   const rels = new Map<string, Severity[]>();
   for (const f of findings) {
     const t = findingTargets(f, scan);
-    for (const name of t.tables) tables.set(name, [...(tables.get(name) ?? []), f.severity]);
-    for (const key of t.rels) rels.set(key, [...(rels.get(key) ?? []), f.severity]);
+    // push, not spread: copying the list per finding made this quadratic on tables with thousands of findings
+    const add = (m: Map<string, Severity[]>, k: string) => { const l = m.get(k); if (l) l.push(f.severity); else m.set(k, [f.severity]); };
+    for (const name of t.tables) add(tables, name);
+    for (const key of t.rels) add(rels, key);
   }
   const collapse = (m: Map<string, Severity[]>) => new Map([...m].map(([k, v]) => [k, worstSeverity(v)!]));
   return { tables: collapse(tables), rels: collapse(rels) };

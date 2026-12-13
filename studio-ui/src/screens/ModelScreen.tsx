@@ -22,7 +22,7 @@ export const ModelScreen: React.FC<{
 
   const byTable = useMemo(() => {
     const m = new Map<string, AuditFinding[]>();
-    for (const f of findings) for (const t of findingTargets(f, scan).tables) m.set(t, [...(m.get(t) ?? []), f]);
+    for (const f of findings) for (const t of findingTargets(f, scan).tables) { const l = m.get(t); if (l) l.push(f); else m.set(t, [f]); }
     return m;
   }, [findings, scan]);
 
