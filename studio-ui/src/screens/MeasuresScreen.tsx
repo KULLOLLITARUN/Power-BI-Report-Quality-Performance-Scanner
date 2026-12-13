@@ -6,7 +6,7 @@ import { findingTargets, measureUsage } from '../lib/model';
 import { sortFindings, worstSeverity } from '../lib/severity';
 import { SevMarker, SevTag, copyText, useToast } from '../components/ui';
 import { UsageEvidence } from '../components/UsageEvidence';
-import { DepGraph3D } from '../components/DepGraph3D';
+import { DepGraph3D } from '../components/LazyViews';
 import { DaxRewriteAdvisor } from '../components/DaxRewriteAdvisor';
 import { buildDepLayout } from '../lib/depLayout';
 

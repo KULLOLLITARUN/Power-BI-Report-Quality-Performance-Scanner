@@ -3,7 +3,7 @@ import { KeyRound, Search, EyeOff } from 'lucide-react';
 import type { AuditFinding, ScanResult } from '../types';
 import { cardinalityLabel, classifyTables, findingTargets, isAutoDateTable, isBidirectional, relKey, type TableRole } from '../lib/model';
 import { sortFindings, worstSeverity } from '../lib/severity';
-import { ModelMap } from '../components/ModelMap';
+import { ModelMap } from '../components/LazyViews';
 import { SevMarker, SevTag } from '../components/ui';
 
 const ROLE_LABEL: Record<TableRole, string> = { fact: 'Fact', dim: 'Dimension', date: 'Date', other: 'Unrelated' };

@@ -10,6 +10,7 @@ import { recordScan, shortTime, type HistoryPoint } from './lib/history';
 import { Rail, TabBar, TopBar, TABS, type TabId } from './components/Shell';
 import { FileBrowserModal } from './components/FileBrowserModal';
 import { ToastProvider, useToast } from './components/ui';
+import { WaterFill } from './components/Water';
 import { Landing } from './screens/Landing';
 import { errorMessage } from './lib/errors';
 import { Overview } from './screens/Overview';
@@ -22,6 +23,8 @@ import { AgentScreen } from './screens/AgentScreen';
 
 type Mode = 'local' | 'browser' | 'demo';
 const TAB_IDS = new Set<string>(TABS.map((t) => t.id));
+/** Let the browser paint the loading state before a long synchronous parse starts. */
+const nextPaint = () => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 const tabFromHash = (): TabId => {
   const h = window.location.hash.replace('#', '');
   return (TAB_IDS.has(h) ? h : 'overview') as TabId;
@@ -170,7 +173,9 @@ const Studio: React.FC = () => {
     if (!list?.length) return;
     setLoading(true);
     try {
-      scanFiles(await readFileList(list));
+      const read = await readFileList(list);
+      await nextPaint();
+      scanFiles(read);
     } catch (err) {
       setError(`Could not read the folder: ${errorMessage(err)}`);
     } finally {
@@ -209,7 +214,9 @@ const Studio: React.FC = () => {
       if (!e.dataTransfer?.items) return;
       setLoading(true);
       try {
-        scanFiles(await readDataTransfer(e.dataTransfer.items));
+        const read = await readDataTransfer(e.dataTransfer.items);
+        await nextPaint();
+        scanFiles(read);
       } catch (err) {
         setError(`Could not read the dropped folder: ${errorMessage(err)}`);
       } finally {
@@ -302,7 +309,7 @@ const Studio: React.FC = () => {
   if (loading) {
     body = (
       <div className="loading" role="status">
-        <div className="bars" aria-hidden="true"><i /><i /><i /><i /></div>
+        <div className="orb" aria-hidden="true"><WaterFill mode="loop" /></div>
         <strong>Reading the model, DAX and report pages…</strong>
         <span className="muted">Large models can take a few seconds.</span>
       </div>

@@ -479,12 +479,24 @@ code, pre, .mono { font-family: var(--f-mono); }
 .demo .mono { font-size: 11.5px; color: var(--ink-3); }
 .demo .go { color: var(--accent); font-size: 12.5px; font-weight: 500; display: inline-flex; gap: 6px; align-items: center; }
 .loading { display: grid; justify-items: center; gap: 12px; padding: 90px 16px; text-align: center; }
-.loading .bars { display: flex; gap: 4px; align-items: flex-end; height: 34px; }
-.loading .bars i { width: 10px; background: var(--accent); animation: rise 1s ease-in-out infinite; }
-.loading .bars i:nth-child(2) { animation-delay: .12s; background: var(--t-dim); }
-.loading .bars i:nth-child(3) { animation-delay: .24s; background: var(--t-date); }
-.loading .bars i:nth-child(4) { animation-delay: .36s; }
-@keyframes rise { 0%, 100% { height: 8px; } 50% { height: 34px; } }
+
+/* ---------- Water fill (transform-only, so it keeps moving while the main thread parses) ---------- */
+.water { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; color: var(--accent-press); contain: strict; }
+.water .level { position: absolute; inset: 0; transform: translate3d(0, 104%, 0); will-change: transform; transition: transform 1.8s cubic-bezier(.4, .1, .45, 1); }
+.water .wave { position: absolute; left: 0; top: -9px; width: 200%; height: 10px; fill: currentColor; will-change: transform; animation: wave-x 2.4s linear infinite; }
+.water .wave.back { opacity: .45; top: -12px; animation-duration: 3.6s; animation-direction: reverse; }
+.water .body { position: absolute; inset: 0; background: currentColor; }
+@keyframes wave-x { to { transform: translate3d(-50%, 0, 0); } }
+.dragging .water.drag .level { transform: translate3d(0, 0, 0); }
+.btn-water { position: relative; overflow: hidden; isolation: isolate; }
+.btn-water .lbl { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 8px; }
+.loading .orb { position: relative; width: 76px; height: 76px; border-radius: 50%; overflow: hidden; border: 2px solid var(--accent); background: var(--accent-soft); }
+.loading .orb .water { color: var(--accent); }
+.water.loop .level { transition: none; animation: water-rise 9s cubic-bezier(.15, .7, .3, 1) forwards; }
+@keyframes water-rise { from { transform: translate3d(0, 100%, 0); } to { transform: translate3d(0, 14%, 0); } }
+.map-skel { min-height: 320px; border-radius: var(--radius-lg); background: var(--soft); animation: skel 1.4s ease-in-out infinite; }
+.map-skel.ambient { height: 380px; background: none; border: 1px dashed var(--line); }
+@keyframes skel { 50% { opacity: .55; } }
 
 /* ---------- Modal & sheets ---------- */
 .modal-wrap { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 16px; background: var(--scrim); }
@@ -672,4 +684,5 @@ details.disclosure[open] > summary svg { transform: rotate(90deg); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
+  .water.loop .level { transform: translate3d(0, 45%, 0); }
 }

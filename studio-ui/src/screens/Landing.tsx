@@ -1,8 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, FolderOpen, FolderSearch, GitCompareArrows, ShieldCheck } from 'lucide-react';
 import { animate } from '../lib/motion';
-import { ModelMap } from '../components/ModelMap';
+import { ModelMap, Skeleton, preload3D } from '../components/LazyViews';
+import { WaterFill } from '../components/Water';
 import { SAMPLE_ENTERPRISE_REPORT } from '../data/sampleReports';
+
+/** True once the browser is idle after first paint, so the heavy 3D hero never delays the page. */
+function useAfterPaint(): boolean {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (h: number) => void };
+    if (w.requestIdleCallback) {
+      const h = w.requestIdleCallback(() => setReady(true), { timeout: 600 });
+      return () => w.cancelIdleCallback?.(h);
+    }
+    const h = window.setTimeout(() => setReady(true), 80);
+    return () => window.clearTimeout(h);
+  }, []);
+  return ready;
+}
 
 interface Props {
   hasBackend: boolean;
@@ -16,6 +32,8 @@ interface Props {
 export const Landing: React.FC<Props> = ({ hasBackend, dragging, onOpen, onBrowse, onCompare, onDemo }) => {
   const isoRef = useRef<SVGSVGElement>(null);
   const [fallback, setFallback] = useState(false);
+  const heroReady = useAfterPaint();
+  useEffect(() => { if (dragging) preload3D(); }, [dragging]);
   useEffect(() => {
     if (!fallback) return;
     animate({
@@ -42,7 +60,10 @@ export const Landing: React.FC<Props> = ({ hasBackend, dragging, onOpen, onBrows
               : 'Drag the project folder anywhere onto this page, or click Open project to pick it. It is read in this tab and never uploaded.'}
           </p>
           <div className="actions">
-            <button className="btn btn-primary" onClick={onOpen}><FolderOpen aria-hidden="true" />Open project</button>
+            <button className="btn btn-primary btn-water" onClick={onOpen}>
+              <WaterFill />
+              <span className="lbl"><FolderOpen aria-hidden="true" />{dragging ? 'Release to scan' : 'Open project'}</span>
+            </button>
             {hasBackend && <button className="btn" onClick={onBrowse}><FolderSearch aria-hidden="true" />Browse folders</button>}
             <button className="btn" onClick={onCompare}><GitCompareArrows aria-hidden="true" />Compare two scans</button>
           </div>
@@ -55,7 +76,9 @@ export const Landing: React.FC<Props> = ({ hasBackend, dragging, onOpen, onBrows
         <div className="panel hero-card">
           {fallback ? <IsoCity ref={isoRef} /> : (
             <div className="hero-3d" role="img" aria-label="Illustration: a sample model drawn as 3D blocks, fact table in the centre, with arcs for relationships">
-              <ModelMap ambient scan={SAMPLE_ENTERPRISE_REPORT} findings={SAMPLE_ENTERPRISE_REPORT.findings} onFail={() => setFallback(true)} />
+              {heroReady
+                ? <ModelMap ambient scan={SAMPLE_ENTERPRISE_REPORT} findings={SAMPLE_ENTERPRISE_REPORT.findings} onFail={() => setFallback(true)} />
+                : <Skeleton ambient />}
             </div>
           )}
           <div className="hero-foot">

@@ -37,6 +37,8 @@ export interface SceneCallbacks {
   onVisualClick?: (index: number | null) => void;
   /** Start turning at once instead of waiting for the usual idle pause. */
   spinFromStart?: boolean;
+  /** Decorative use (landing hero): cheaper shadows and pixel ratio so it starts fast. */
+  lite?: boolean;
 }
 
 interface Node {
@@ -127,9 +129,9 @@ export class ModelScene {
     private cb: SceneCallbacks = {},
   ) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cb.lite ? 1.5 : 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = cb.lite ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.renderer.domElement.setAttribute('aria-hidden', 'true');
     stage.prepend(this.renderer.domElement);
     this.ok = true;
@@ -139,7 +141,7 @@ export class ModelScene {
     const sun = new THREE.DirectionalLight(0xffffff, 0.75);
     sun.position.set(10, 22, 8);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(cb.lite ? 1024 : 2048, cb.lite ? 1024 : 2048);
     sun.shadow.bias = -0.0008;
     this.scene.add(sun);
     // Soft studio reflections: the plain lights above stay, this only adds depth and a faint sheen.
