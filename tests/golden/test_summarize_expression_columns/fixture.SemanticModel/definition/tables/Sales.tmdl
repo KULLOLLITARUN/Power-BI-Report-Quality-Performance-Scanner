@@ -1,0 +1,17 @@
+table Sales
+	column Amount = 100
+		dataType: int64
+
+	column Region = "East"
+		dataType: string
+
+	measure TotalSales = SUM(Sales[Amount]) + [GroupOnly] + [AddColumns] + [Subtotals] + [ByColumns] + [Quoted] + [Commented]
+	measure OneColumn = SUMX(SUMMARIZE(Sales, Sales[Region], "Total", SUM(Sales[Amount])), [Total])
+	measure TwoColumns = COUNTROWS(SUMMARIZE(Sales, Sales[Region], "Total", SUM(Sales[Amount]), "Rows", COUNTROWS(Sales)))
+	measure GroupOnly = COUNTROWS(SUMMARIZE(Sales, Sales[Region]))
+	measure AddColumns = COUNTROWS(ADDCOLUMNS(SUMMARIZE(Sales, Sales[Region]), "Total", SUM(Sales[Amount])))
+	measure Subtotals = COUNTROWS(SUMMARIZE(Sales, ROLLUP(Sales[Region]), "Total", SUM(Sales[Amount]), "Sub", ISSUBTOTAL(Sales[Region])))
+	measure ByColumns = COUNTROWS(SUMMARIZECOLUMNS(Sales[Region], "Total", SUM(Sales[Amount])))
+	measure Quoted = "SUMMARIZE(Sales, Sales[Region], ""Total"", 1)" & [Label SUMMARIZE(]
+	measure 'Label SUMMARIZE(' = "a"
+	measure Commented = SUM(Sales[Amount]) // SUMMARIZE(Sales, Sales[Region], "Total", 1)

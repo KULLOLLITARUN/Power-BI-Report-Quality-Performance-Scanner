@@ -1,0 +1,20 @@
+table Sales
+	column OrderDate = 1
+		dataType: int64
+
+	column ShipDate = 1
+		dataType: int64
+
+	column DueDate = 1
+		dataType: int64
+
+	column CustomerId = 1
+		dataType: int64
+
+	column Amount = 100
+		dataType: int64
+
+	measure TotalSales = SUM(Sales[Amount]) + [Shipped] + [ByCustomer]
+	measure Shipped = CALCULATE(SUM(Sales[Amount]), USERELATIONSHIP(Sales[ShipDate], Calendar[Date]))
+	measure ByCustomer = CALCULATE(SUM(Sales[Amount]),
+			USERELATIONSHIP('Customer'[Id], Sales[CustomerId]))

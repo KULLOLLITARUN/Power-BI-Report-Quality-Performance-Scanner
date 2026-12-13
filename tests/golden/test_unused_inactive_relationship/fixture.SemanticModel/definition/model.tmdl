@@ -1,0 +1,5 @@
+model Model
+	ref table Sales
+	ref table Calendar
+	ref table Customer
+	ref table LocalDateTable_0001

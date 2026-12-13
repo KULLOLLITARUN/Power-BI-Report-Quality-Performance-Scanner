@@ -1,0 +1,3 @@
+table Calendar
+	column Date = 1
+		dataType: int64

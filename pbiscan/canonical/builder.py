@@ -114,6 +114,7 @@ class CanonicalBuilder:
             report_name=raw.report_name,
             unread_files=list(raw.unread_files),
             report_extension_measure_names=[str(e.get("name", "")) for e in raw.report_extension_measures if e.get("name")],
+            dax_search_text=list(raw.dax_search_text),
         )
 
     def _build_semantic_references(

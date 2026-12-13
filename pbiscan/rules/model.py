@@ -330,6 +330,98 @@ def check_one_to_one(report: CanonicalReport) -> list[RuleFinding]:
 
 
 # ---------------------------------------------------------------------------
+# M010 — Inactive relationship that no DAX activates
+# ---------------------------------------------------------------------------
+
+# Power BI creates and manages these tables and their relationships itself (Auto Date/Time), so an
+# inactive one there is not something to delete. Mirrored by isAutoDateTable in studio-ui/src/lib/model.ts.
+_AUTO_DATE_TABLE = re.compile(r"^(?:LocalDateTable_|DateTableTemplate_)", re.IGNORECASE)
+_USERELATIONSHIP_CALL = re.compile(r"\bUSERELATIONSHIP\s*\(", re.IGNORECASE)
+_COLUMN_REF = r"(?:'(?:[^']|'')+'|[A-Za-z_][\w ]*?)\[(?:[^\]]|\]\])+\]"
+_USERELATIONSHIP_ARGS = re.compile(
+    r"\bUSERELATIONSHIP\s*\(\s*(" + _COLUMN_REF + r")\s*,\s*(" + _COLUMN_REF + r")\s*\)", re.IGNORECASE
+)
+_REF_PARTS = re.compile(r"^\s*(?:'((?:[^']|'')+)'|([^\[]+?))\s*\[((?:[^\]]|\]\])+)\]\s*$")
+
+
+def _column_ref_key(ref: str) -> tuple[str, str] | None:
+    """(table, column), lower-cased, from `Table[Col]` or `'Table Name'[Col]`; None for anything else."""
+    parts = _REF_PARTS.match(ref)
+    if not parts:
+        return None
+    table = (parts.group(1) or parts.group(2)).replace("''", "'").strip().lower()
+    return table, parts.group(3).replace("]]", "]").strip().lower()
+
+
+def activated_relationships(texts: list[str]) -> set[frozenset[tuple[str, str]]] | None:
+    """The column pairs that some USERELATIONSHIP() call in `texts` names, or None if a call cannot be read.
+
+    A call whose arguments are not two plain Table[Column] references (a variable, a line break
+    inside the JSON text, a computed name) makes the answer None: the caller must not assume
+    that anything is unused. Mirrored by activatedRelationships in
+    studio-ui/src/engine/clientScanner.ts.
+    """
+    found: set[frozenset[tuple[str, str]]] = set()
+    for text in texts:
+        calls = len(_USERELATIONSHIP_CALL.findall(text))
+        if not calls:
+            continue
+        parsed = 0
+        for match in _USERELATIONSHIP_ARGS.finditer(text):
+            first, second = _column_ref_key(match.group(1)), _column_ref_key(match.group(2))
+            if first is None or second is None:
+                return None
+            found.add(frozenset((first, second)))
+            parsed += 1
+        if parsed != calls:
+            return None
+    return found
+
+
+def check_unused_inactive_relationships(report: CanonicalReport) -> list[RuleFinding]:
+    """M010 — Detect inactive relationships that no USERELATIONSHIP() call activates.
+
+    An inactive relationship does nothing until a measure activates it with USERELATIONSHIP(),
+    so one that no DAX names is dead weight. Skips the rule when any project file could not be
+    read, or when a USERELATIONSHIP() call cannot be read as two plain column references.
+
+    Relationships to the tables Auto Date/Time generates (LocalDateTable_*, DateTableTemplate_*) are
+    skipped: Power BI manages them.
+
+    Confidence: 75%. pbiscan sees one project: another report, Excel or a query tool that uses
+    the same model can call USERELATIONSHIP() on it.
+    """
+    findings: list[RuleFinding] = []
+    inactive = [
+        rel for rel in report.model.relationships
+        if not rel.is_active
+        and not _AUTO_DATE_TABLE.match(rel.from_table)
+        and not _AUTO_DATE_TABLE.match(rel.to_table)
+    ]
+    if not inactive or report.unread_files:
+        return findings
+    used = activated_relationships(report.dax_search_text)
+    if used is None:
+        return findings
+    for rel in inactive:
+        pair = frozenset((
+            (rel.from_table.lower(), rel.from_column.lower()),
+            (rel.to_table.lower(), rel.to_column.lower()),
+        ))
+        if pair in used:
+            continue
+        findings.append(new_finding(
+            "MODEL_UNUSED_INACTIVE_RELATIONSHIP",
+            evidence=(
+                f"{rel.from_table}[{rel.from_column}] \u2192 {rel.to_table}[{rel.to_column}] "
+                "is inactive and no USERELATIONSHIP() call in this project names it"
+            ),
+            location=f"{rel.from_table}[{rel.from_column}] \u2192 {rel.to_table}[{rel.to_column}]",
+        ))
+    return findings
+
+
+# ---------------------------------------------------------------------------
 # Rule registry — used by the pipeline
 # ---------------------------------------------------------------------------
 
@@ -343,4 +435,5 @@ MODEL_RULES = [
     check_auto_datetime_bloat,
     check_local_or_network_sources,
     check_one_to_one,
+    check_unused_inactive_relationships,
 ]

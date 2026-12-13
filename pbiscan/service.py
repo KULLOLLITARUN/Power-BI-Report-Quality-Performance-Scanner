@@ -36,6 +36,8 @@ from pbiscan.rules.dax import (
     check_missing_format_string,
     check_division_operator,
     check_deep_nested_if,
+    check_summarize_expression_columns,
+    check_hasonevalue_values,
 )
 from pbiscan.rules.custom import custom_recommendations, parse_custom_rules, run_custom_rules
 from pbiscan.rules.model import MODEL_RULES
@@ -398,6 +400,8 @@ class ScanService:
         findings.extend(check_missing_format_string(report))                               # D006
         findings.extend(check_division_operator(report))                                   # D007
         findings.extend(check_deep_nested_if(report))                                      # D008
+        findings.extend(check_summarize_expression_columns(report))                        # D009
+        findings.extend(check_hasonevalue_values(report))                                  # D010
 
         findings.extend(check_visual_bloat(report, max_visuals=max_visuals))              # R001
         findings.extend(check_slicer_bloat(report, max_slicers=max_slicers))              # R002

@@ -1,0 +1,23 @@
+relationship Rel_Sales_OrderDate
+	fromColumn: Sales.OrderDate
+	toColumn: Calendar.Date
+
+relationship Rel_Sales_ShipDate
+	fromColumn: Sales.ShipDate
+	toColumn: Calendar.Date
+	isActive: false
+
+relationship Rel_Sales_DueDate
+	fromColumn: Sales.DueDate
+	toColumn: Calendar.Date
+	isActive: false
+
+relationship Rel_Sales_Customer
+	fromColumn: Sales.CustomerId
+	toColumn: Customer.Id
+	isActive: false
+
+relationship Rel_Sales_AutoDate
+	fromColumn: Sales.OrderDate
+	toColumn: LocalDateTable_0001.Date
+	isActive: false

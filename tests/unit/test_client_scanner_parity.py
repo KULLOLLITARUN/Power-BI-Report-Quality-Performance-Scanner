@@ -142,12 +142,15 @@ def test_missing_measures_match_python_engine(fixture_dir: Path):
     assert _run_ts_scanner(fixture_dir)["missing_measures"] == py_missing, fixture_dir.name
 
 
-_NEW_RULES = {"DAX_DIVISION_OPERATOR", "DAX_DEEP_NESTED_IF", "MODEL_ONE_TO_ONE_RELATIONSHIP", "REPORT_EMPTY_PAGE"}
+_NEW_RULES = {
+    "DAX_DIVISION_OPERATOR", "DAX_DEEP_NESTED_IF", "MODEL_ONE_TO_ONE_RELATIONSHIP", "REPORT_EMPTY_PAGE",
+    "MODEL_UNUSED_INACTIVE_RELATIONSHIP", "DAX_SUMMARIZE_EXPRESSION_COLUMNS", "DAX_HASONEVALUE_VALUES",
+}
 
 
 @pytest.mark.parametrize("fixture_dir", _fixture_dirs(), ids=lambda p: p.name)
 def test_new_rule_evidence_matches_python_engine(fixture_dir: Path):
-    """D007, D008, M009 and R005: both engines must write the same location and evidence text."""
+    """The rules added since the first release of the catalog: both engines must write the same location and evidence text."""
     py = sorted(
         [i.rule_id, i.location, i.evidence]
         for i in ScanService.execute_scan(fixture_dir).issues
