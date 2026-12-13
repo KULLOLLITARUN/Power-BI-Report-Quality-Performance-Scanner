@@ -66,9 +66,30 @@ pytest
 
 ---
 
+## The Studio bundle (`pbiscan/studio/dist`)
+
+`pbiscan/studio/dist` is the built Studio app. It is committed so `pip install` and the hosted site
+work without a Node build, and CI fails when it does not match `studio-ui/`. Its file names carry a
+content hash, so two branches that both change the Studio always conflict there.
+
+**Never merge those files by hand.** Regenerate them:
+
+```bash
+python tools/rebuild_studio.py     # type-checks, builds studio-ui, stages pbiscan/studio/dist
+```
+
+- Run it after any change under `studio-ui/`, and commit the result with the change.
+- After merging or rebasing onto `main`, resolve conflicts in `studio-ui/` and the rest of the repo
+  first (edit, then `git add`), then run the script. It rebuilds the bundle from the merged source and
+  marks every `dist` conflict as resolved. If a merge is in progress, finish it with `git commit`.
+- It stops with a list of files if any conflict outside `dist` is left.
+
+---
+
 ## Submitting Pull Requests
 
 - Ensure `pytest` passes with 100% success.
+- If you changed `studio-ui/`, run `python tools/rebuild_studio.py` and commit the rebuilt `pbiscan/studio/dist`.
 - Follow PEP 8 conventions and maintain strict type annotations where applicable.
 - Keep PRs focused on a single feature, bugfix, or rule addition.
 
