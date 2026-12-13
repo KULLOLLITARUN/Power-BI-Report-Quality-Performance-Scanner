@@ -326,4 +326,7 @@ class CanonicalReport:
     # Names of report-level ("thin report") measures. They live in the report, not the model,
     # so a visual using one is not a broken reference.
     report_extension_measure_names: list[str] = field(default_factory=list)
+    # The text of every model and report-level file, for rules that ask whether any DAX in the
+    # project calls a function (for example USERELATIONSHIP). See RawExtraction.dax_search_text.
+    dax_search_text: list[str] = field(default_factory=list)
 

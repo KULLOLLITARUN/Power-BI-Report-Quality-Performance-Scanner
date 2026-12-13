@@ -600,6 +600,127 @@ def check_deep_nested_if(report: CanonicalReport) -> list[RuleFinding]:
 
 
 # ---------------------------------------------------------------------------
+# D009 — SUMMARIZE used to add columns
+# ---------------------------------------------------------------------------
+
+_SUMMARIZE_CALL = re.compile(r"\bSUMMARIZE\s*\(", re.IGNORECASE)
+# SUMMARIZE is the one function that can name subtotal columns, so a call that uses these is legitimate.
+_SUBTOTAL_FUNCTIONS = re.compile(r"\b(?:ISSUBTOTAL|ROLLUP|ROLLUPGROUP|ROLLUPADDISSUBTOTAL)\b", re.IGNORECASE)
+
+
+def count_summarize_expression_columns(expression: str) -> int:
+    """Number of "name", expression pairs that SUMMARIZE() calls add, outside subtotal calls.
+
+    Counts the top-level text-literal arguments of every SUMMARIZE( call after its table argument.
+    Comments, text literals and names are blanked first so only the call structure is read.
+    Mirrored by countSummarizeExpressionColumns in studio-ui/src/engine/clientScanner.ts.
+    """
+    code = _walk_dax(expression, drop_comments=True, blank="all")
+    total = 0
+    for match in _SUMMARIZE_CALL.finditer(code):
+        i = start = match.end()
+        depth = 1
+        args: list[str] = []
+        while i < len(code):
+            ch = code[i]
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            elif ch == "," and depth == 1:
+                args.append(code[start:i])
+                start = i + 1
+            i += 1
+        args.append(code[start:i])
+        if _SUBTOTAL_FUNCTIONS.search(code[match.end():i]):
+            continue
+        total += sum(1 for arg in args[1:] if arg.strip().startswith('"'))
+    return total
+
+
+def check_summarize_expression_columns(report: CanonicalReport) -> list[RuleFinding]:
+    """D009 — Detect SUMMARIZE() calls that add calculated columns.
+
+    SUMMARIZE is meant for grouping. Adding "name", expression columns inside it can be slower and,
+    in some filter contexts, return wrong numbers. ADDCOLUMNS(SUMMARIZE(...), "name", expression)
+    or SUMMARIZECOLUMNS says the same thing safely. A call that uses ISSUBTOTAL or ROLLUP is left
+    alone, because SUMMARIZE is the right tool for subtotals.
+
+    Confidence: 80% (the pattern is certain; the practical harm depends on the model).
+    """
+    findings: list[RuleFinding] = []
+    for measure in report.dax.measures:
+        added = count_summarize_expression_columns(measure.expression)
+        if added:
+            findings.append(new_finding(
+                "DAX_SUMMARIZE_EXPRESSION_COLUMNS",
+                evidence=(
+                    f"Measure '{measure.name}' [{measure.table}]: "
+                    f"SUMMARIZE() adds {added} column(s) with a name and an expression"
+                ),
+                location=f"Measure: {measure.name}",
+            ))
+    return findings
+
+
+# ---------------------------------------------------------------------------
+# D010 — HASONEVALUE followed by VALUES of the same column
+# ---------------------------------------------------------------------------
+
+_HASONEVALUE_CALL = re.compile(r"\bHASONEVALUE\s*\(\s*([^()]+?)\s*\)", re.IGNORECASE)
+_VALUES_CALL = re.compile(r"\b(?:VALUES|DISTINCT)\s*\(\s*([^()]+?)\s*\)", re.IGNORECASE)
+
+
+def hasonevalue_values_columns(expression: str) -> list[str]:
+    """Columns the expression tests with HASONEVALUE and then reads with VALUES or DISTINCT.
+
+    Names are kept (only text literals and comments are blanked), and compared ignoring case and
+    spaces. Returned in order of appearance, each once, as written in the HASONEVALUE call.
+    Mirrored by hasOneValueValuesColumns in studio-ui/src/engine/clientScanner.ts.
+    """
+    code = _walk_dax(expression, drop_comments=True, blank="strings")
+
+    def key(ref: str) -> str:
+        return re.sub(r"\s+", "", ref).lower()
+
+    read = {key(m.group(1)) for m in _VALUES_CALL.finditer(code)}
+    out: list[str] = []
+    seen: set[str] = set()
+    for match in _HASONEVALUE_CALL.finditer(code):
+        ref = re.sub(r"\s+", " ", match.group(1)).strip()
+        k = key(ref)
+        if k in read and k not in seen:
+            seen.add(k)
+            out.append(ref)
+    return out
+
+
+def check_hasonevalue_values(report: CanonicalReport) -> list[RuleFinding]:
+    """D010 — Detect HASONEVALUE(col) followed by VALUES(col) in one measure.
+
+    The pair means "if the column has one value, return it", which SELECTEDVALUE(col) does in one
+    call, shorter and without evaluating VALUES when it is not needed.
+
+    Confidence: 75% (the pair is certain; the two calls may not feed each other).
+    """
+    findings: list[RuleFinding] = []
+    for measure in report.dax.measures:
+        columns = hasonevalue_values_columns(measure.expression)
+        if columns:
+            findings.append(new_finding(
+                "DAX_HASONEVALUE_VALUES",
+                evidence=(
+                    f"Measure '{measure.name}' [{measure.table}]: "
+                    f"HASONEVALUE and VALUES on {', '.join(columns)}"
+                ),
+                location=f"Measure: {measure.name}",
+            ))
+    return findings
+
+
+# ---------------------------------------------------------------------------
 # Rule registry
 # ---------------------------------------------------------------------------
 
@@ -612,4 +733,6 @@ DAX_RULES = [
     check_missing_format_string,
     check_division_operator,
     check_deep_nested_if,
+    check_summarize_expression_columns,
+    check_hasonevalue_values,
 ]

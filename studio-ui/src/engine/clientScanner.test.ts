@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  activatedRelationships,
+  countSummarizeExpressionColumns,
   countUnsafeDivisions,
   hasNestedCalculate,
+  hasOneValueValuesColumns,
   looksLikeDateTableName,
   looksLikeDimensionName,
   maxIfDepth,
@@ -210,5 +213,64 @@ describe('D008 maxIfDepth', () => {
   ];
   it.each(cases)('%j nests IF %i deep', (expr, n) => {
     expect(maxIfDepth(expr)).toBe(n);
+  });
+});
+
+describe('D009 countSummarizeExpressionColumns', () => {
+  const cases: [string, number][] = [
+    ['SUMMARIZE(Sales, Sales[Region], "Total", SUM(Sales[Amt]))', 1],
+    ['SUMMARIZE(Sales, Sales[R], "A", 1, "B", FORMAT(1, "0"))', 2],
+    ['SUMMARIZE(Sales, Sales[Region])', 0],
+    ['ADDCOLUMNS(SUMMARIZE(Sales, Sales[Region]), "T", 1)', 0],
+    ['SUMMARIZE(Sales, ROLLUP(Sales[Region]), "T", SUM(Sales[A]), "S", ISSUBTOTAL(Sales[Region]))', 0],
+    ['SUMMARIZECOLUMNS(Sales[Region], "T", 1)', 0],
+    ['SUMX(SUMMARIZE(Sales, Sales[R], "A", 1), [A])', 1],
+    ['SUMMARIZE(SUMMARIZE(Sales, Sales[R], "A", 1), Sales[R], "B", 2)', 2],
+    ['"SUMMARIZE(x, ""a"", 1)" & 1', 0],
+    ['// SUMMARIZE(a, "b", 1)\n1', 0],
+  ];
+  it.each(cases)('%j adds %i column(s)', (expr, n) => {
+    expect(countSummarizeExpressionColumns(expr)).toBe(n);
+  });
+});
+
+describe('D010 hasOneValueValuesColumns', () => {
+  const cases: [string, string[]][] = [
+    ['IF(HASONEVALUE(Product[Name]), VALUES(Product[Name]), "x")', ['Product[Name]']],
+    ['IF(HASONEVALUE( Product[Name] ), VALUES(Product [Name] ), 1)', ['Product[Name]']],
+    ['IF(HASONEVALUE(Product[Name]), VALUES(Product[Code]), 1)', []],
+    ['IF(HASONEVALUE(P[a]), DISTINCT(P[a]), IF(HASONEVALUE(P[b]), VALUES(P[b]), 0))', ['P[a]', 'P[b]']],
+    ['IF(HASONEVALUE(P[a]), VALUES(P[a]), HASONEVALUE(P[a]) + VALUES(P[a]))', ['P[a]']],
+    ['SELECTEDVALUE(P[a])', []],
+    ['HASONEVALUE(P[a]) // VALUES(P[a])', []],
+    ['"HASONEVALUE(P[a]) VALUES(P[a])"', []],
+  ];
+  it.each(cases)('%j reads %j', (expr, cols) => {
+    expect(hasOneValueValuesColumns(expr)).toEqual(cols);
+  });
+});
+
+describe('M010 activatedRelationships', () => {
+  const show = (s: Set<string> | null) =>
+    s ? [...s].map((k) => k.split('\u0001').map((x) => x.replace('\u0000', '|')).join(' <> ')).sort() : null;
+
+  it('reads plain and quoted references in either order', () => {
+    const text = "USERELATIONSHIP(Sales[Date], 'Calendar'[Date]) USERELATIONSHIP('Ship Date'[Key], Orders[ShipKey])";
+    expect(show(activatedRelationships([text]))).toEqual(['calendar|date <> sales|date', 'orders|shipkey <> ship date|key']);
+  });
+  it('allows line breaks, extra spaces and any case', () => {
+    expect(show(activatedRelationships(['USERELATIONSHIP(\n   Sales[Date],\n  Calendar[Date])']))).toEqual(['calendar|date <> sales|date']);
+    expect(show(activatedRelationships(['userelationship(SALES[DATE], calendar[date])']))).toEqual(['calendar|date <> sales|date']);
+  });
+  it('treats no calls as nothing activated', () => {
+    expect(show(activatedRelationships(['CALCULATE([x])', '']))).toEqual([]);
+  });
+  it.each([
+    ['a variable', 'USERELATIONSHIP(Sales[Date], DateVar)'],
+    ['one argument', 'USERELATIONSHIP(Sales[Date])'],
+    ['a call split across JSON array entries', '"USERELATIONSHIP(",\n"  Sales[Date],"'],
+    ['one readable and one unreadable call', 'USERELATIONSHIP(Sales[Date], Calendar[Date]) USERELATIONSHIP(x, y)'],
+  ])('gives up instead of guessing on %s', (_label, text) => {
+    expect(activatedRelationships([text])).toBeNull();
   });
 });

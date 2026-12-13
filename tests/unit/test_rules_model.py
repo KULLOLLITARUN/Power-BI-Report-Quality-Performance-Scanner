@@ -315,9 +315,10 @@ class TestCheckAutoDateTimeBloat:
 # Registry test
 # ---------------------------------------------------------------------------
 def test_model_rules_registry():
-    from pbiscan.rules.model import check_one_to_one
+    from pbiscan.rules.model import check_one_to_one, check_unused_inactive_relationships
 
-    assert len(MODEL_RULES) == 9
+    assert len(MODEL_RULES) == 10
     assert check_one_to_one in MODEL_RULES
+    assert check_unused_inactive_relationships in MODEL_RULES
     assert check_hardcoded_data_sources in MODEL_RULES
     assert check_auto_datetime_bloat in MODEL_RULES

@@ -74,7 +74,10 @@ function referenceSummary(result: ScanResult) {
 }
 
 // Rules whose evidence text is compared across engines (see test_new_rule_evidence_matches_python_engine).
-const NEW_RULES = new Set(['DAX_DIVISION_OPERATOR', 'DAX_DEEP_NESTED_IF', 'MODEL_ONE_TO_ONE_RELATIONSHIP', 'REPORT_EMPTY_PAGE']);
+const NEW_RULES = new Set([
+  'DAX_DIVISION_OPERATOR', 'DAX_DEEP_NESTED_IF', 'MODEL_ONE_TO_ONE_RELATIONSHIP', 'REPORT_EMPTY_PAGE',
+  'MODEL_UNUSED_INACTIVE_RELATIONSHIP', 'DAX_SUMMARIZE_EXPRESSION_COLUMNS', 'DAX_HASONEVALUE_VALUES',
+]);
 
 const fixtureDir = process.argv[2];
 if (!fixtureDir) {

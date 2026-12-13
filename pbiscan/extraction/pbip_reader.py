@@ -35,6 +35,7 @@ from pbiscan.extraction.raw import (
     extended_path,
     load_json,
     plain_path_text,
+    read_text,
 )
 from pbiscan.extraction.report_parser import parse_report_json, parse_report_json_level
 from pbiscan.extraction.tmdl_parser import parse_tmdl_model
@@ -156,6 +157,8 @@ class PBIPReader:
             len(model.tables), len(model.relationships), len(pages),
         )
 
+        dax_search_text = self._collect_dax_search_text(semantic_model_dir, report_dir)
+
         # Results and messages show ordinary paths, never the extended form used to read the files.
         for table in model.tables:
             table.source_file = plain_path_text(table.source_file)
@@ -171,7 +174,32 @@ class PBIPReader:
             report_extension_measures=report_extension_measures,
             warnings=[plain_path_text(w) for w in warnings],
             unread_files=[plain_path_text(f) for f in unread_files],
+            dax_search_text=dax_search_text,
         )
+
+    @staticmethod
+    def _collect_dax_search_text(sm_dir: Optional[Path], report_dir: Optional[Path]) -> list[str]:
+        """The text of every file that can hold DAX, for rules that search it as a whole.
+
+        Mirrored by daxSearchTexts in studio-ui/src/engine/clientScanner.ts: every .tmdl file and
+        model.bim in the model, and every report.json and reportExtensions.json in the report. A file
+        that cannot be read is skipped here; it is listed in unread_files, which rules check first.
+        """
+        paths: list[Path] = []
+        if sm_dir is not None:
+            if (sm_dir / "model.bim").is_file():
+                paths.append(sm_dir / "model.bim")
+            paths.extend(sorted(sm_dir.rglob("*.tmdl")))
+        if report_dir is not None:
+            for name in ("report.json", "reportExtensions.json"):
+                paths.extend(sorted(report_dir.rglob(name)))
+        texts: list[str] = []
+        for path in paths:
+            try:
+                texts.append(read_text(path))
+            except (OSError, ParseError):
+                continue
+        return texts
 
     def _parse_semantic_model(self, sm_dir: Path) -> RawModel:
         """Parse model.bim if present, otherwise TMDL."""

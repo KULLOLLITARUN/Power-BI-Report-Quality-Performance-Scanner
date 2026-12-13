@@ -133,6 +133,29 @@ RECOMMENDATIONS: dict[str, dict[str, str]] = {
         ),
     },
 
+    "MODEL_UNUSED_INACTIVE_RELATIONSHIP": {
+        "title": "Inactive relationship that no measure uses",
+        "issue": (
+            "A relationship is inactive and no USERELATIONSHIP() call in the "
+            "project names it."
+        ),
+        "impact": (
+            "An inactive relationship does nothing until a measure switches it "
+            "on with USERELATIONSHIP(). One that nothing names adds clutter to "
+            "the model diagram and confuses the next person who edits it. "
+            "Confidence is 75% because pbiscan reads only this project: another "
+            "report, an Excel workbook or a query tool that uses the same model "
+            "can call USERELATIONSHIP() on it."
+        ),
+        "recommendation": (
+            "If nothing needs it, delete the relationship. If a measure should "
+            "use it, add USERELATIONSHIP() to that measure, for example "
+            "CALCULATE([Sales], USERELATIONSHIP(Sales[ShipDate], "
+            "Calendar[Date])). Keep it, and suppress this finding, when "
+            "another report uses it."
+        ),
+    },
+
     "M_LOCAL_OR_NETWORK_SOURCE": {
         "title": "Network share or local server in a data source",
         "issue": (
@@ -357,6 +380,46 @@ RECOMMENDATIONS: dict[str, dict[str, str]] = {
             "result1, condition2, result2, ..., else_result) for ranges, or "
             "SWITCH(expression, value1, result1, ...) to match exact values. Move "
             "repeated sub-expressions into VAR so each is written once."
+        ),
+    },
+
+    "DAX_SUMMARIZE_EXPRESSION_COLUMNS": {
+        "title": "SUMMARIZE used to add columns",
+        "issue": (
+            "A measure calls SUMMARIZE() with extra \"name\", expression "
+            "arguments, so SUMMARIZE both groups and calculates."
+        ),
+        "impact": (
+            "SUMMARIZE is meant for grouping. Adding calculated columns inside "
+            "it can be slower and, in some filter contexts, return wrong "
+            "numbers, because the expressions are evaluated in a way that is "
+            "easy to misread. Confidence is 80% because the pattern is certain "
+            "but the harm depends on the model."
+        ),
+        "recommendation": (
+            "Group with SUMMARIZE and add the columns with ADDCOLUMNS: "
+            "ADDCOLUMNS(SUMMARIZE(Table, Table[Column]), \"Name\", expression). "
+            "SUMMARIZECOLUMNS is another option in a measure that is not "
+            "evaluated in a filter context. Calls that use ISSUBTOTAL or ROLLUP "
+            "are not flagged."
+        ),
+    },
+
+    "DAX_HASONEVALUE_VALUES": {
+        "title": "HASONEVALUE and VALUES can be SELECTEDVALUE",
+        "issue": (
+            "A measure tests a column with HASONEVALUE() and then reads it with "
+            "VALUES() or DISTINCT()."
+        ),
+        "impact": (
+            "That pair means \"if the column has one value, return it\", which "
+            "SELECTEDVALUE() does in one call. The longer form is harder to read "
+            "and easier to get subtly wrong. Confidence is 75% because the two "
+            "calls may not feed each other."
+        ),
+        "recommendation": (
+            "Replace IF(HASONEVALUE(col), VALUES(col), alternate) with "
+            "SELECTEDVALUE(col, alternate)."
         ),
     },
 

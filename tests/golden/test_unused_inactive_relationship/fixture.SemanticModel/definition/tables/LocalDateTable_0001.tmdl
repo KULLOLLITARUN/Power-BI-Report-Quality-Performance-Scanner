@@ -1,0 +1,3 @@
+table LocalDateTable_0001
+	column Date = 1
+		dataType: int64

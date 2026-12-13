@@ -134,6 +134,11 @@ class RawExtraction:
     # define or reference measures, so unused-measure detection is unsafe
     # while this is non-empty.
     unread_files: list[str] = field(default_factory=list)
+    # The text of every model file (.tmdl, model.bim) and report-level JSON (report.json,
+    # reportExtensions.json) in the project. Lets a rule ask "does any DAX here call X?" without
+    # knowing which of the many places DAX can live (measures, calculation items, row-level
+    # security, calculated tables, report extensions) holds it.
+    dax_search_text: list[str] = field(default_factory=list)
 
 
 @dataclass

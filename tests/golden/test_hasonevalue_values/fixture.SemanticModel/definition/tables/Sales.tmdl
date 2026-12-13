@@ -1,0 +1,17 @@
+table Sales
+	column Amount = 100
+		dataType: int64
+
+	column Region = "East"
+		dataType: string
+
+	column Product = "P"
+		dataType: string
+
+	measure TotalSales = SUM(Sales[Amount]) + [Selected] + [OtherColumn] + [Quoted] + [Commented]
+	measure PickRegion = IF(HASONEVALUE(Sales[Region]), VALUES(Sales[Region]), "Multiple")
+	measure PickSpaced = IF(HASONEVALUE( Sales[Product] ), DISTINCT(Sales [Product] ), BLANK())
+	measure Selected = SELECTEDVALUE(Sales[Region], "Multiple")
+	measure OtherColumn = IF(HASONEVALUE(Sales[Region]), VALUES(Sales[Product]), "x")
+	measure Quoted = "HASONEVALUE(Sales[Region]) VALUES(Sales[Region])"
+	measure Commented = SUM(Sales[Amount]) // HASONEVALUE(Sales[Region]) VALUES(Sales[Region])

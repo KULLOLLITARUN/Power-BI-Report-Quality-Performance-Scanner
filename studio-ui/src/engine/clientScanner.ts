@@ -332,6 +332,76 @@ export function maxIfDepth(expr: string): number {
   return best;
 }
 
+// D009 helper (mirrors pbiscan.rules.dax.count_summarize_expression_columns): "name", expression
+// pairs that SUMMARIZE() adds, skipping calls that use subtotal functions.
+const SUBTOTAL_FUNCTIONS = /\b(?:ISSUBTOTAL|ROLLUP|ROLLUPGROUP|ROLLUPADDISSUBTOTAL)\b/i;
+export function countSummarizeExpressionColumns(expr: string): number {
+  const code = walkDax(expr, true, 'all');
+  let total = 0;
+  for (const match of code.matchAll(/\bSUMMARIZE\s*\(/gi)) {
+    let i = match.index! + match[0].length;
+    const open = i;
+    let start = i;
+    let depth = 1;
+    const args: string[] = [];
+    for (; i < code.length; i++) {
+      const ch = code[i];
+      if (ch === '(') depth++;
+      else if (ch === ')') { depth--; if (depth === 0) break; }
+      else if (ch === ',' && depth === 1) { args.push(code.slice(start, i)); start = i + 1; }
+    }
+    args.push(code.slice(start, i));
+    if (SUBTOTAL_FUNCTIONS.test(code.slice(open, i))) continue;
+    total += args.slice(1).filter((a) => a.trim().startsWith('"')).length;
+  }
+  return total;
+}
+
+// D010 helper (mirrors pbiscan.rules.dax.hasonevalue_values_columns): columns tested with HASONEVALUE
+// and then read with VALUES or DISTINCT, in order of appearance, each once.
+export function hasOneValueValuesColumns(expr: string): string[] {
+  const code = walkDax(expr, true, 'strings');
+  const key = (ref: string) => ref.replace(/\s+/g, '').toLowerCase();
+  const read = new Set([...code.matchAll(/\b(?:VALUES|DISTINCT)\s*\(\s*([^()]+?)\s*\)/gi)].map((m) => key(m[1])));
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const m of code.matchAll(/\bHASONEVALUE\s*\(\s*([^()]+?)\s*\)/gi)) {
+    const ref = m[1].replace(/\s+/g, ' ').trim();
+    const k = key(ref);
+    if (read.has(k) && !seen.has(k)) { seen.add(k); out.push(ref); }
+  }
+  return out;
+}
+
+// M010 helpers (mirror pbiscan.rules.model.activated_relationships): the column pairs that some
+// USERELATIONSHIP() call names, or null when a call cannot be read as two plain Table[Column] references.
+const COLUMN_REF = String.raw`(?:'(?:[^']|'')+'|[A-Za-z_][\p{L}\p{N}_ ]*?)\[(?:[^\]]|\]\])+\]`;
+const USERELATIONSHIP_ARGS = new RegExp(String.raw`\bUSERELATIONSHIP\s*\(\s*(${COLUMN_REF})\s*,\s*(${COLUMN_REF})\s*\)`, 'giu');
+const REF_PARTS = /^\s*(?:'((?:[^']|'')+)'|([^[]+?))\s*\[((?:[^\]]|\]\])+)\]\s*$/;
+function columnRefKey(ref: string): string | null {
+  const parts = REF_PARTS.exec(ref);
+  if (!parts) return null;
+  const table = (parts[1] ?? parts[2]).replace(/''/g, "'").trim().toLowerCase();
+  return `${table}\u0000${parts[3].replace(/\]\]/g, ']').trim().toLowerCase()}`;
+}
+const pairKey = (a: string, b: string) => [a, b].sort().join('\u0001');
+export function activatedRelationships(texts: string[]): Set<string> | null {
+  const found = new Set<string>();
+  for (const text of texts) {
+    const calls = (text.match(/\bUSERELATIONSHIP\s*\(/gi) || []).length;
+    if (!calls) continue;
+    let parsed = 0;
+    for (const m of text.matchAll(USERELATIONSHIP_ARGS)) {
+      const a = columnRefKey(m[1]), b = columnRefKey(m[2]);
+      if (a === null || b === null) return null;
+      found.add(pairKey(a, b));
+      parsed++;
+    }
+    if (parsed !== calls) return null;
+  }
+  return found;
+}
+
 /** Called as the scan advances: `fraction` runs 0..1, `label` names the current stage. Reporting only. */
 export type ScanProgress = (fraction: number, label: string) => void;
 
@@ -355,6 +425,11 @@ export function parseDroppedPbip(files: DroppedFile[], projectName: string = "up
   }).map((f) => (f.content.charCodeAt(0) === 0xfeff ? { ...f, content: f.content.slice(1) } : f));
   // A folder holding several reports or models means one project: the one the .pbip file links to.
   const validFiles = selectProjectFiles(readableFiles);
+  // Every file that can hold DAX, for rules that search it as a whole (mirrors
+  // PBIPReader._collect_dax_search_text): .tmdl files, model.bim, report.json, reportExtensions.json.
+  const daxSearchTexts = validFiles
+    .filter((f) => /\.tmdl$/i.test(f.name) || /^(model\.bim|report\.json|reportExtensions\.json)$/i.test(f.name))
+    .map((f) => f.content);
 
   // Files that exist but could not be parsed. Any of them could define or use a
   // measure, so D004 (unused measures) is not reported while this is non-empty —
@@ -564,6 +639,35 @@ export function parseDroppedPbip(files: DroppedFile[], projectName: string = "up
         recommendation: 'Consider merging the two tables into one. Keep them separate only for a reason, such as row-level security on one of them.',
         location: `${rel.from_table}[${rel.from_column}] \u2192 ${rel.to_table}[${rel.to_column}]`,
       });
+    }
+  }
+
+  // M010: inactive relationship no USERELATIONSHIP() activates (mirrors
+  // pbiscan.rules.model.check_unused_inactive_relationships)
+  {
+    // Relationships to Auto Date/Time tables are managed by Power BI, so they are skipped.
+    const AUTO_DATE_TABLE = /^(?:LocalDateTable_|DateTableTemplate_)/i;
+    const inactive = relationships.filter(
+      (r) => r.is_active === false && !AUTO_DATE_TABLE.test(r.from_table) && !AUTO_DATE_TABLE.test(r.to_table),
+    );
+    const used = inactive.length && !unreadFiles.length ? activatedRelationships(daxSearchTexts) : null;
+    if (used) {
+      for (const rel of inactive) {
+        const key = pairKey(
+          `${rel.from_table.toLowerCase()}\u0000${rel.from_column.toLowerCase()}`,
+          `${rel.to_table.toLowerCase()}\u0000${rel.to_column.toLowerCase()}`,
+        );
+        if (used.has(key)) continue;
+        findings.push({
+          ...ruleMeta('MODEL_UNUSED_INACTIVE_RELATIONSHIP'),
+          title: 'Inactive relationship that no measure uses',
+          issue: 'A relationship is inactive and no USERELATIONSHIP() call in the project names it.',
+          evidence: `${rel.from_table}[${rel.from_column}] \u2192 ${rel.to_table}[${rel.to_column}] is inactive and no USERELATIONSHIP() call in this project names it`,
+          impact: 'An inactive relationship does nothing until a measure switches it on with USERELATIONSHIP(). One that nothing names is clutter.',
+          recommendation: 'Delete it if nothing needs it, or add USERELATIONSHIP() to the measure that should use it. Suppress this finding if another report uses it.',
+          location: `${rel.from_table}[${rel.from_column}] \u2192 ${rel.to_table}[${rel.to_column}]`,
+        });
+      }
     }
   }
 
@@ -865,6 +969,38 @@ export function parseDroppedPbip(files: DroppedFile[], projectName: string = "up
         evidence: `Measure '${m.name}' [${m.table}]: IF() is nested ${depth} levels deep (threshold: ${MAX_IF_DEPTH})`,
         impact: 'A long chain of nested IF() is hard to read and easy to get wrong when a branch changes.',
         recommendation: 'Rewrite the chain with SWITCH(), for example SWITCH(TRUE(), condition1, result1, ..., else_result), and move repeated parts into VAR.',
+        location: `Measure: ${m.name}`,
+      });
+    }
+  }
+
+  // D009: SUMMARIZE used to add columns (mirrors pbiscan.rules.dax.check_summarize_expression_columns)
+  for (const m of measures) {
+    const added = countSummarizeExpressionColumns(m.expression);
+    if (added) {
+      findings.push({
+        ...ruleMeta('DAX_SUMMARIZE_EXPRESSION_COLUMNS'),
+        title: 'SUMMARIZE used to add columns',
+        issue: 'A measure calls SUMMARIZE() with extra "name", expression arguments, so SUMMARIZE both groups and calculates.',
+        evidence: `Measure '${m.name}' [${m.table}]: SUMMARIZE() adds ${added} column(s) with a name and an expression`,
+        impact: 'SUMMARIZE is meant for grouping. Adding calculated columns inside it can be slower and, in some filter contexts, return wrong numbers.',
+        recommendation: 'Group with SUMMARIZE and add the columns with ADDCOLUMNS(SUMMARIZE(Table, Table[Column]), "Name", expression).',
+        location: `Measure: ${m.name}`,
+      });
+    }
+  }
+
+  // D010: HASONEVALUE then VALUES on the same column (mirrors pbiscan.rules.dax.check_hasonevalue_values)
+  for (const m of measures) {
+    const columns = hasOneValueValuesColumns(m.expression);
+    if (columns.length) {
+      findings.push({
+        ...ruleMeta('DAX_HASONEVALUE_VALUES'),
+        title: 'HASONEVALUE and VALUES can be SELECTEDVALUE',
+        issue: 'A measure tests a column with HASONEVALUE() and then reads it with VALUES() or DISTINCT().',
+        evidence: `Measure '${m.name}' [${m.table}]: HASONEVALUE and VALUES on ${columns.join(', ')}`,
+        impact: 'That pair means "if the column has one value, return it", which SELECTEDVALUE() does in one call.',
+        recommendation: 'Replace IF(HASONEVALUE(col), VALUES(col), alternate) with SELECTEDVALUE(col, alternate).',
         location: `Measure: ${m.name}`,
       });
     }
@@ -1877,6 +2013,9 @@ export const RULE_CATALOG: Record<string, RuleMeta> = {
   DAX_DEEP_NESTED_IF: { category: 'dax', severity: 'ADVISORY', confidence: 75 },
   MODEL_ONE_TO_ONE_RELATIONSHIP: { category: 'model', severity: 'ADVISORY', confidence: 65 },
   REPORT_EMPTY_PAGE: { category: 'report', severity: 'ADVISORY', confidence: 85 },
+  MODEL_UNUSED_INACTIVE_RELATIONSHIP: { category: 'model', severity: 'ADVISORY', confidence: 75 },
+  DAX_SUMMARIZE_EXPRESSION_COLUMNS: { category: 'dax', severity: 'ADVISORY', confidence: 80 },
+  DAX_HASONEVALUE_VALUES: { category: 'dax', severity: 'ADVISORY', confidence: 75 },
   DAX_MISSING_FORMAT_STRING: { category: 'dax', severity: 'ADVISORY', confidence: 60 },
   REPORT_VISUAL_BLOAT: { category: 'report', severity: 'MEDIUM', confidence: 100 },
   REPORT_SLICER_BLOAT: { category: 'report', severity: 'MEDIUM', confidence: 100 },

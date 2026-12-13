@@ -1,0 +1,3 @@
+table Customer
+	column Id = 1
+		dataType: int64
