@@ -666,6 +666,32 @@ def fix(
             sys.exit(0)
 
 
+@main.command("config")
+@click.option("--out", "-o", type=click.Path(dir_okay=False), default=None,
+              help="Write the configuration to this file instead of printing it.")
+@click.option("--force", is_flag=True, help="With --out, replace the file if it already exists.")
+def config_command(out: str | None, force: bool) -> None:
+    """Print the built-in configuration as JSON, as a starting point for a config file.
+
+    Save it, edit it, and pass it to a scan with --config, or keep it as .pbiscan.config.json
+    in the project folder. A scan with no config file behaves like a scan with this one.
+    """
+    import json
+
+    from pbiscan.service import default_config
+
+    # ASCII-only on purpose: it reads the same on any console and in any editor.
+    text = json.dumps(default_config(), indent=2) + "\n"
+    if out is None:
+        click.echo(text, nl=False)
+        return
+    target = Path(out)
+    if target.exists() and not force:
+        raise click.ClickException(f"{target} already exists. Use --force to replace it.")
+    target.write_text(text, encoding="utf-8")
+    click.echo(f"Wrote {target}")
+
+
 @main.command("mcp")
 def mcp_command():
     """Start the PBIP Sentinel Model Context Protocol (MCP) server over stdio.

@@ -124,6 +124,20 @@ pbiscan scan path/to/Report.pbip --format json --out baseline.json
 pbiscan diff baseline.json path/to/Report.pbip --fail-on-regression --fail-on-new HIGH
 ```
 
+## Configuration
+
+pbiscan works with no configuration. To change the score weights, the points each severity costs, the limits (visuals per page, slicers per page, calculated columns per table) or the DAX patterns flagged as suspicious, start from a complete config file:
+
+```bash
+pbiscan config --out pbiscan.config.json       # writes the built-in configuration
+# edit the file, then:
+pbiscan scan path/to/Report.pbip --config pbiscan.config.json
+```
+
+Without `--out` the config is printed, so `pbiscan config > pbiscan.config.json` works too. A config file replaces the built-in one entirely, which is why `pbiscan config` prints all of it. A scan with the unedited file behaves exactly like a scan with no file.
+
+Without `--config`, pbiscan looks for `.pbiscan.config.json` in the project folder, then for `rules.config.json` in the folder you run it from. A config file that exists but is invalid stops the scan with an error instead of being skipped, so a broken file cannot quietly change a CI gate.
+
 ## Studio
 
 `pbiscan studio path/to/Report.pbip` opens a local app at `http://127.0.0.1:8000` with an overview of findings grouped by rule, the fixes with before/after diffs, a measure dependency graph, a model map, a page-by-page report view and a scan comparison. You can export HTML, SARIF, JUnit or JSON from it.
@@ -197,7 +211,7 @@ Add your own naming and pattern checks to the config file, with no code. Each ru
 | `message` | Required. What the finding says. |
 | `title`, `recommendation`, `ignore_case` | Optional. |
 
-Pass the file with `--config`, or save it as `.pbiscan.config.json` in the project folder. A config file replaces the default one, so start from a copy of `rules.config.json` and add `custom_rules` to it. A mistake in a rule (a typo in a key, a bad pattern) stops the scan with a message instead of skipping the rule. Auto-generated `LocalDateTable_*` tables are skipped. The in-browser Studio does not read config files, so it does not run custom rules; the command line, CI, the local Studio and the MCP server do.
+Pass the file with `--config`, or save it as `.pbiscan.config.json` in the project folder. A config file replaces the default one, so start from the full built-in config (see [Configuration](#configuration): `pbiscan config --out pbiscan.config.json`) and add `custom_rules` to it. A mistake in a rule (a typo in a key, a bad pattern) stops the scan with a message instead of skipping the rule. Auto-generated `LocalDateTable_*` tables are skipped. The in-browser Studio does not read config files, so it does not run custom rules; the command line, CI, the local Studio and the MCP server do.
 
 ## Limits worth knowing
 
