@@ -1,0 +1,11 @@
+table LocalInstance
+	column Id = 1
+		dataType: int64
+
+	partition LocalInstance-Partition = m
+		mode: import
+		source =
+			let
+				Source = Sql.Database(".\SQLEXPRESS", "Sales")
+			in
+				Source

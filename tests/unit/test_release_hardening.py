@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 from pbiscan.cli import main
+from pbiscan.extraction.pbip_reader import InputError
 from pbiscan.server import STATIC_DIR
 from pbiscan.service import ScanService, resolve_config, DEFAULT_CONFIG
 from pbiscan.engine.suppressions import SuppressionRule, apply_suppressions
@@ -168,14 +169,15 @@ class TestAdversarialAndCorruptInputs:
     """Test scanner resiliency against empty folders and invalid formats."""
 
     def test_empty_directory_handling(self, tmp_path):
-        """Scanning an empty directory produces a clean ScanResult with 0 findings or handles missing artifacts."""
+        """An empty directory has no project to scan: it is refused, never scored as a clean 100.
+
+        It used to return a score of 100 with no findings, so a wrong path passed a CI gate.
+        """
         empty_dir = tmp_path / "empty.pbip"
         empty_dir.mkdir()
 
-        result = ScanService.execute_scan(empty_dir)
-        assert result.overall_score == 100.0
-        assert len(result.issues) == 0
-        assert len(result.report.model.tables) == 0
+        with pytest.raises(InputError, match="No Power BI project found"):
+            ScanService.execute_scan(empty_dir)
 
     def test_nonexistent_project_raises_file_not_found(self):
         """Scanning non-existent directory raises FileNotFoundError."""

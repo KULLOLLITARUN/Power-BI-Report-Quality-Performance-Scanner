@@ -1,0 +1,11 @@
+table TimeFormat
+	column Id = 1
+		dataType: int64
+
+	partition TimeFormat-Partition = m
+		mode: import
+		source =
+			let
+				Source = Text.From(DateTime.LocalNow(), "h:mm")
+			in
+				Source

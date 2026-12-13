@@ -142,6 +142,42 @@ export function hasNestedCalculate(expr: string): boolean {
   return false;
 }
 
+const MAX_NAMED_MEASURES = 10;
+const TEXT_FUNCTION_START = /^(?:FORMAT|CONCATENATEX|CONCATENATE|UNICHAR)\s*\(/i;
+const BRANCHING_START = /^(?:IF|SWITCH)\s*\(/i;
+const FORMAT_CALL = /\bFORMAT\s*\(/i;
+
+/** Parenthesis depth in front of each character of `code`. */
+function depthsOf(code: string): number[] {
+  const depths: number[] = [];
+  let depth = 0;
+  for (const ch of code) {
+    if (ch === ')') depth = Math.max(0, depth - 1);
+    depths.push(depth);
+    if (ch === '(') depth++;
+  }
+  return depths;
+}
+
+/** Mirrors pbiscan.rules.dax.returns_text: true when a measure's final result is clearly text. */
+export function returnsText(expr: string): boolean {
+  const code = walkDax(expr, true, 'all');
+  const depths = depthsOf(code);
+  let tailStart = 0;
+  for (const m of code.matchAll(/\bRETURN\b/gi)) {
+    if (depths[m.index!] === 0) tailStart = m.index! + m[0].length;
+  }
+  const tail = code.slice(tailStart).trim();
+  if (!tail) return false;
+  if (tail.startsWith('"') || TEXT_FUNCTION_START.test(tail)) return true;
+  if (BRANCHING_START.test(tail) && FORMAT_CALL.test(tail)) return true;
+  const tailDepths = depthsOf(tail);
+  for (let i = 0; i < tail.length; i++) {
+    if (tailDepths[i] === 0 && tail[i] === '&' && tail[i - 1] !== '&' && tail[i + 1] !== '&') return true;
+  }
+  return false;
+}
+
 const DATE_NAME_WORDS = new Set([
   'date', 'dates', 'calendar', 'calendars', 'time', 'dimdate', 'dimcalendar', 'dimtime',
 ]);
@@ -167,16 +203,25 @@ export function looksLikeDimensionName(name: string): boolean {
   return nameWords(name).some((w) => w.startsWith('dim') || DIMENSION_WORDS.has(w));
 }
 
-/** Mirrors pbiscan.rules.dax._normalise_expression. */
+const QUOTED_TOKEN = /'(?:[^']|'')*'|\[(?:[^\]]|\]\])*\]|"(?:[^"]|"")*"/g;
+
+/** Mirrors pbiscan.rules.dax._normalise_expression: "text" literals keep their case and spacing. */
 export function normalizeDaxExpression(expr: string): string {
-  return stripDaxComments(expr)
+  const literals: string[] = [];
+  const parked = stripDaxComments(expr).replace(QUOTED_TOKEN, (token) => {
+    if (!token.startsWith('"')) return token;
+    literals.push(token);
+    return `\u0000${literals.length - 1}\u0000`;
+  });
+  return parked
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/\(\s+/g, '(')
     .replace(/\s+\)/g, ')')
     .replace(/\[\s+/g, '[')
     .replace(/\s+\]/g, ']')
-    .toLowerCase();
+    .toLowerCase()
+    .replace(/\u0000(\d+)\u0000/g, (_m, i) => literals[Number(i)]);
 }
 
 /** Files of the one project a dropped folder means, the way Power BI finds it. Mirrors
@@ -515,7 +560,7 @@ export function parseDroppedPbip(files: DroppedFile[], projectName: string = "up
         title: 'No dedicated Date dimension table found',
         issue: 'No table is marked as a Date Table and no table matches date-dimension naming or data-category signals.',
         evidence: `Tables found: ${tables.map((t) => t.name).join(', ')}`,
-        impact: 'Without a marked Date table, time-intelligence DAX functions (e.g. TOTALYTD, SAMEPERIODLASTYEAR) may behave unpredictably.',
+        impact: 'Without a marked Date table, time-intelligence DAX functions (e.g. TOTALYTD, SAMEPERIODLASTYEAR) may behave unpredictably. This is a guess from table names and column categories, not a check of your data.',
         recommendation: 'Mark a dedicated table as the Date Table in Model view, or create one if missing.',
         location: undefined,
       });
@@ -532,7 +577,7 @@ export function parseDroppedPbip(files: DroppedFile[], projectName: string = "up
           title: 'Potential high-cardinality column',
           issue: `Column '${tbl.name}[${col.name}]' is a unique string/text column not used in any relationship.`,
           evidence: `${tbl.name}[${col.name}]: dataType=${col.data_type}, isUnique=${col.is_unique}, inRelationship=${col.in_relationship}`,
-          impact: 'High-cardinality string columns inflate VertiPaq dictionary size and memory footprint.',
+          impact: 'High-cardinality string columns inflate VertiPaq dictionary size and memory footprint. This is a guess from the column type and properties, not a count of its distinct values.',
           recommendation: 'Consider removing, hashing, or splitting the column if it is not needed for reporting.',
           location: `${tbl.name}[${col.name}]`,
         });
@@ -541,11 +586,10 @@ export function parseDroppedPbip(files: DroppedFile[], projectName: string = "up
   }
 
   // M006: Hardcoded Data Sources (Power Query M)
-  // Mirrors pbiscan.rules.model._LOCAL_USER_PATH_PATTERN exactly — requires a quoted
-  // drive-letter path through a known local workstation folder (users/documents/desktop/
-  // downloads/temp/tmp), or a quoted /users//home/ path. A bare "C:\" or "https://" is
-  // NOT enough (the latter false-positived against the old ad hoc substring checks).
-  const LOCAL_USER_PATH_PATTERN = /["'](?:[a-zA-Z]:[\\/](?:users|documents|desktop|downloads|temp|tmp)[^"']*|(?:\/users\/|\/home\/)[^"']*)["']/i;
+  // Mirrors pbiscan.rules.model._LOCAL_USER_PATH_PATTERN exactly: a quoted drive-letter path on
+  // any drive, or a quoted /users/, /home/ or /volumes/ path. A bare "C:\" or "https://" is NOT
+  // enough (the latter false-positived against the old ad hoc substring checks).
+  const LOCAL_USER_PATH_PATTERN = /["'](?:[a-zA-Z]:[\\/][^"']+|(?:\/users\/|\/home\/|\/volumes\/)[^"']*)["']/i;
   for (const src of mSources) {
     const s = src.source;
     if (LOCAL_USER_PATH_PATTERN.test(s)) {
@@ -559,6 +603,30 @@ export function parseDroppedPbip(files: DroppedFile[], projectName: string = "up
         location: `Table: ${src.table}`,
       });
     }
+  }
+
+  // M008: Network share or local server in a partition source (mirrors
+  // pbiscan.rules.model.check_local_or_network_sources).
+  const UNC_PATH_PATTERN = /"\\\\[^\\/"\s]+[\\/][^"]*"/g;
+  const LOCAL_SERVER_PATTERN =
+    /\b(?:Sql\.Databases?|PostgreSQL\.Database|MySQL\.Database|Oracle\.Database|AnalysisServices\.Databases?)\s*\(\s*("(?:localhost|127\.0\.0\.1|\(local\)|\.|\(localdb\))(?:[\\,:][^"]*)?")/gi;
+  for (const src of mSources) {
+    const found = [
+      ...[...src.source.matchAll(UNC_PATH_PATTERN)].map((m) => m[0]),
+      ...[...src.source.matchAll(LOCAL_SERVER_PATTERN)].map((m) => m[1]),
+    ];
+    if (!found.length) continue;
+    const shown = found.slice(0, 3).join(', ');
+    const more = found.length > 3 ? ` and ${found.length - 3} more` : '';
+    findings.push({
+      ...ruleMeta('M_LOCAL_OR_NETWORK_SOURCE'),
+      title: 'Network share or local server in a data source',
+      issue: `Table '${src.table}' reads from a network share or a database server on this machine.`,
+      evidence: `Table '${src.table}' reads from a network share or local server: ${shown}${more}`,
+      impact: 'A refresh in the Power BI service needs a gateway that can reach the share, or that runs on the server itself.',
+      recommendation: 'Check the gateway can reach it, or move the data to a cloud source and use a parameter for the path or server.',
+      location: `Table: ${src.table}`,
+    });
   }
 
   // M007: Auto-Date Tables (mirrors pbiscan.rules.model.check_auto_datetime_bloat —
@@ -682,6 +750,47 @@ export function parseDroppedPbip(files: DroppedFile[], projectName: string = "up
         location: `Measure: ${m.name}`,
       });
     }
+  }
+
+  // D005: IFERROR / ISERROR (mirrors pbiscan.rules.dax.check_iferror_usage; calls inside
+  // comments, text literals and names are ignored, one finding per measure.)
+  for (const m of measures) {
+    const code = walkDax(m.expression, true, 'all');
+    const functions = [...new Set([...code.matchAll(/\b(IFERROR|ISERROR)\s*\(/gi)].map((x) => x[1].toUpperCase()))].sort();
+    if (functions.length) {
+      findings.push({
+        ...ruleMeta('DAX_IFERROR_USAGE'),
+        title: 'IFERROR or ISERROR used in a measure',
+        issue: 'A measure calls IFERROR() or ISERROR() to catch an error.',
+        evidence: `Measure '${m.name}' [${m.table}]: uses ${functions.join(', ')}()`,
+        impact: 'These functions can slow a measure down and hide errors that point at bad data or wrong logic.',
+        recommendation: 'Test for the specific case instead, for example DIVIDE() for division or ISBLANK() for missing values.',
+        location: `Measure: ${m.name}`,
+      });
+    }
+  }
+
+  // D006: Measures without a format string (mirrors pbiscan.rules.dax.check_missing_format_string;
+  // one finding per table; hidden, dynamically formatted and text-returning measures are skipped.)
+  const unformattedByTable = new Map<string, string[]>();
+  for (const m of measures) {
+    if (m.hidden || m.format_string || m.dynamic_format || returnsText(m.expression)) continue;
+    const names = unformattedByTable.get(m.table) ?? [];
+    names.push(m.name);
+    unformattedByTable.set(m.table, names);
+  }
+  for (const [table, names] of unformattedByTable) {
+    const shown = names.slice(0, MAX_NAMED_MEASURES).map((n) => `'${n}'`).join(', ');
+    const more = names.length > MAX_NAMED_MEASURES ? ` and ${names.length - MAX_NAMED_MEASURES} more` : '';
+    findings.push({
+      ...ruleMeta('DAX_MISSING_FORMAT_STRING'),
+      title: 'Measures without a format string',
+      issue: 'A table has visible measures with no format string.',
+      evidence: `Table '${table}': ${names.length} visible measure(s) have no format string: ${shown}${more}`,
+      impact: 'Without a format string a measure shows as a raw number in every visual, and each report author has to format it by hand.',
+      recommendation: 'Set a format string on each listed measure that returns a number. Measures that return text need none.',
+      location: `Table: ${table}`,
+    });
   }
 
   // R001 & R002: Visual & Slicer Bloat (hidden pages excluded, mirrors
@@ -920,6 +1029,8 @@ function parseModelBim(
               table: t.name,
               expression: Array.isArray(m.expression) ? m.expression.join('\n') : (m.expression || ""),
               hidden: m.isHidden || false,
+              format_string: String(m.formatString || '').trim(),
+              dynamic_format: Boolean(m.formatStringDefinition),
             });
             for (const [key, value] of Object.entries(m)) {
               if (NON_EXPRESSION_MEASURE_KEYS.has(key)) continue;
@@ -1153,6 +1264,8 @@ function parseTableTmdl(
       // stopped at sibling declarations and silently concatenated every subsequent
       // measure's DAX into the current one's expression.)
       let hidden = false;
+      let formatString = '';
+      let dynamicFormat = false;
       const { body } = tmdlCollectBody(
         lines, i + 1, _leadingTabDepth(rawLine), inlineExpr,
         // Mirrors tmdl_parser: only these `key:` properties and bare boolean flags are metadata.
@@ -1160,6 +1273,9 @@ function parseTableTmdl(
         // DAX so the references it makes (a dynamic format string calling another measure) are seen.
         (l) => {
           if (l === 'isHidden' || /^isHidden\s*:\s*(?!false\b)/i.test(l)) hidden = true;
+          if (/^formatString\s*:/.test(l)) formatString = l.slice(l.indexOf(':') + 1).trim();
+          // A dynamic format string is DAX, so it stays in the expression; this only records it.
+          if (/^formatStringDefinition\s*[:=]/.test(l)) dynamicFormat = true;
           return /^(formatString|lineageTag|dataType|summarizeBy|displayFolder|isHidden)\s*:/.test(l)
             || TMDL_BARE_FLAGS.has(l) || l.startsWith('//') || /^annotation\s/.test(l);
         },
@@ -1167,7 +1283,9 @@ function parseTableTmdl(
       // A measure with no expression is dropped, as the Python builder does (`if name and expr`): it is
       // neither listed nor reported as unused.
       const expression = tmdlStripFence(body.join('\n'));
-      if (measureName && expression) fileMeasures.push({ name: measureName, expression, hidden });
+      if (measureName && expression) {
+        fileMeasures.push({ name: measureName, expression, hidden, format_string: formatString, dynamic_format: dynamicFormat });
+      }
     } else if (line.startsWith('calculationItem ') || line.startsWith('calculationItem\t')) {
       const [itemName, inlineExpr] = tmdlSplitDeclaration(line.substring(16));
       const { body: bodyLines } = tmdlCollectBody(
@@ -1658,10 +1776,13 @@ export const RULE_CATALOG: Record<string, RuleMeta> = {
   MODEL_FACT_TO_FACT: { category: 'model', severity: 'ADVISORY', confidence: 60 },
   M_HARDCODED_DATA_SOURCE: { category: 'model', severity: 'HIGH', confidence: 95 },
   MODEL_AUTO_DATETIME_BLOAT: { category: 'model', severity: 'MEDIUM', confidence: 100 },
+  M_LOCAL_OR_NETWORK_SOURCE: { category: 'model', severity: 'ADVISORY', confidence: 70 },
   DAX_SUSPICIOUS_PATTERN: { category: 'dax', severity: 'ADVISORY', confidence: 65 },
   DAX_EXCESSIVE_CALC_COLUMNS: { category: 'dax', severity: 'MEDIUM', confidence: 100 },
   DAX_DUPLICATE_MEASURE: { category: 'dax', severity: 'MEDIUM', confidence: 90 },
   DAX_UNUSED_MEASURE: { category: 'dax', severity: 'ADVISORY', confidence: 95 },
+  DAX_IFERROR_USAGE: { category: 'dax', severity: 'ADVISORY', confidence: 90 },
+  DAX_MISSING_FORMAT_STRING: { category: 'dax', severity: 'ADVISORY', confidence: 60 },
   REPORT_VISUAL_BLOAT: { category: 'report', severity: 'MEDIUM', confidence: 100 },
   REPORT_SLICER_BLOAT: { category: 'report', severity: 'MEDIUM', confidence: 100 },
   REPORT_MISSING_MEASURE: { category: 'report', severity: 'MEDIUM', confidence: 90 },

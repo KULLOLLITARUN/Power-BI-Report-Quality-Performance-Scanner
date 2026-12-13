@@ -1,0 +1,11 @@
+table ProdSql
+	column Id = 1
+		dataType: int64
+
+	partition ProdSql-Partition = m
+		mode: import
+		source =
+			let
+				Source = Sql.Database("prod-sql.contoso.com", "Sales")
+			in
+				Source

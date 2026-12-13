@@ -1,0 +1,11 @@
+table OtherDrive
+	column Id = 1
+		dataType: int64
+
+	partition OtherDrive-Partition = m
+		mode: import
+		source =
+			let
+				Source = Excel.Workbook(File.Contents("D:\Data\Sales.xlsx"), null, true)
+			in
+				Source

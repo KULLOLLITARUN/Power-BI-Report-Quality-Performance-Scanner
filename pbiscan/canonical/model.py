@@ -209,6 +209,8 @@ class Measure:
     table: str
     expression: str
     hidden: bool = False
+    format_string: str = ""            # the measure's formatString, "" when none is set
+    dynamic_format: bool = False       # has a formatStringDefinition (a DAX-driven format)
 
 
 @dataclass

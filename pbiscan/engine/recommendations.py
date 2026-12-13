@@ -76,8 +76,9 @@ RECOMMENDATIONS: dict[str, dict[str, str]] = {
             "Without a proper date table, Power BI cannot use optimised "
             "time-intelligence functions correctly. Auto date/time may be "
             "active, which increases model size and can produce unexpected "
-            "hierarchy behaviour. This is a structural signal — actual impact "
-            "depends on report requirements."
+            "hierarchy behaviour. pbiscan reads only the model file, so this "
+            "is a guess from table names and column categories, not a check of "
+            "your data. Actual impact depends on report requirements."
         ),
         "recommendation": (
             "Review whether the model contains a dedicated date dimension "
@@ -98,8 +99,9 @@ RECOMMENDATIONS: dict[str, dict[str, str]] = {
         "impact": (
             "High-cardinality text columns can significantly increase the "
             "VertiPaq dictionary size and overall model memory footprint. "
-            "This is a static structural signal only — actual memory impact "
-            "can only be confirmed through runtime VertiPaq analysis."
+            "pbiscan reads only the model file, so this is a guess from the "
+            "column's type and properties, not a count of its distinct values. "
+            "Confirm the real memory cost with VertiPaq Analyzer or DAX Studio."
         ),
         "recommendation": (
             "Review whether this column needs to be imported into the model. "
@@ -107,6 +109,30 @@ RECOMMENDATIONS: dict[str, dict[str, str]] = {
             "it from the import query. If it must be present, evaluate whether "
             "the data type can be changed to an integer surrogate key, which "
             "compresses significantly better than strings."
+        ),
+    },
+
+    "M_LOCAL_OR_NETWORK_SOURCE": {
+        "title": "Network share or local server in a data source",
+        "issue": (
+            "A table partition expression reads from a network share (a "
+            "UNC path, such as one starting with two backslashes and a server name) or from a database server on this machine "
+            "(localhost, 127.0.0.1, (local) or .)."
+        ),
+        "impact": (
+            "These sources work on the author's machine, but a refresh in the "
+            "Power BI service needs an on-premises data gateway that can reach "
+            "the share, or that runs on the server itself. Without one, "
+            "scheduled refresh fails. Confidence is 70% because a gateway "
+            "setup makes both valid."
+        ),
+        "recommendation": (
+            "Check that the gateway for this dataset can reach the share or "
+            "server. If the data should not depend on a gateway, move it to a "
+            "cloud source such as SharePoint, OneDrive or a hosted database. "
+            "Use a parameter for the server or path so each environment can "
+            "set its own, and suppress this finding where the gateway is "
+            "intended."
         ),
     },
 
@@ -227,6 +253,49 @@ RECOMMENDATIONS: dict[str, dict[str, str]] = {
             "removing the duplicate. Be cautious — table placement, naming "
             "conventions, or display folder requirements may legitimately "
             "justify separate measures with the same logic."
+        ),
+    },
+
+    "DAX_IFERROR_USAGE": {
+        "title": "IFERROR or ISERROR used in a measure",
+        "issue": (
+            "A measure calls IFERROR() or ISERROR() to catch an error."
+        ),
+        "impact": (
+            "These functions make the engine evaluate their argument and then "
+            "check it for an error, which can slow a measure down on large "
+            "tables. They also hide errors that may point at bad data or wrong "
+            "logic. Confidence is 90% because some uses, such as guarding a "
+            "conversion, are intentional."
+        ),
+        "recommendation": (
+            "Test for the specific case instead. Use DIVIDE() for division, "
+            "ISBLANK() or an IF() on the input for missing values, and "
+            "fix the cause of a conversion error where you can. Keep "
+            "IFERROR() only where the error cannot be tested for in advance."
+        ),
+    },
+
+    "DAX_MISSING_FORMAT_STRING": {
+        "title": "Measures without a format string",
+        "issue": (
+            "A table has visible measures with no format string."
+        ),
+        "impact": (
+            "Without a format string a measure shows as a raw number in every "
+            "visual: no thousands separators, no percent sign, no currency, and "
+            "whatever decimals the engine returns. Each report author then has "
+            "to format it again by hand, and they may not all choose the same "
+            "format. Confidence is 60% because the model does not record what a "
+            "measure returns, so a measure that returns text or a date may be "
+            "listed here by mistake."
+        ),
+        "recommendation": (
+            "Set a format string on each listed measure that returns a number, "
+            "for example #,0 for a count or 0.0% for a ratio, in Measure tools "
+            "or in the model file. Measures that return text need none; hide a "
+            "helper measure that is not meant for reports, or suppress this "
+            "finding for a table where unformatted numbers are intended."
         ),
     },
 

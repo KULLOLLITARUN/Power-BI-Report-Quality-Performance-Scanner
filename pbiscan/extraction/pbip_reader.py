@@ -56,6 +56,21 @@ __all__ = [
 logger = logging.getLogger(__name__)
 
 
+def _unsupported_file_message(path: Path) -> str:
+    """Why a file that is not a .pbip cannot be scanned, and what to pass instead."""
+    suffix = path.suffix.lower()
+    name = path.name
+    if suffix in (".pbix", ".pbit"):
+        return (
+            f"'{name}' is a packaged Power BI file ({suffix}); pbiscan reads Power BI Project (.pbip) files. "
+            "In Power BI Desktop open it, choose File > Save as, pick the Power BI Project (.pbip) format, "
+            "and scan that."
+        )
+    if suffix == ".vpax":
+        return f"'{name}' is a VertiPaq Analyzer file (.vpax), which pbiscan does not read. Pass a .pbip file or a project folder."
+    return f"'{name}' is not a .pbip file. Pass a .pbip file or a project folder."
+
+
 class PBIPReader:
     """Reads a PBIP project directory and returns a RawExtraction.
 
@@ -89,9 +104,12 @@ class PBIPReader:
             raise InputError(f"Path does not exist: {root}")
         pbip_file: Optional[Path] = None
         if root.is_file():
-            # If the user passed the .pbip file directly, use its stem
+            # Only a .pbip file stands for its project. Any other file used to make the scan read the
+            # file's parent folder, so a .pbix could silently scan a neighbouring project, or none.
+            if root.suffix.lower() != ".pbip":
+                raise InputError(_unsupported_file_message(root))
             report_name = root.stem
-            pbip_file = root if root.suffix.lower() == ".pbip" else None
+            pbip_file = root
             root = root.parent
         else:
             # If a folder was passed, use the first .pbip file in name order to name the report
@@ -103,6 +121,12 @@ class PBIPReader:
             raise InputError(f"Path is not a directory: {root}")
 
         report_dir, semantic_model_dir = resolve_project_dirs(root, pbip_file)
+        if report_dir is None and semantic_model_dir is None:
+            # Nothing to analyse. Reporting a score of 100 here would let a wrong path pass a CI gate.
+            raise InputError(
+                f"No Power BI project found at '{plain_path_text(str(root))}'. Expected a .pbip file, or a "
+                "folder with a .SemanticModel and/or a .Report folder next to it."
+            )
 
         warnings: list[str] = []
         unread_files: list[str] = []
