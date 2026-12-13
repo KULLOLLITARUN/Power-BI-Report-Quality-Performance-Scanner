@@ -94,7 +94,17 @@ export interface FindingTargets {
   measure: { name: string; table: string } | null;
 }
 
+// Every screen asks for the same finding's targets, several times per render. Callers only read the result.
+const targetCache = new WeakMap<AuditFinding, { scan: ScanResult; v: FindingTargets }>();
 export function findingTargets(f: AuditFinding, scan: ScanResult): FindingTargets {
+  const hit = targetCache.get(f);
+  if (hit && hit.scan === scan) return hit.v;
+  const v = computeFindingTargets(f, scan);
+  targetCache.set(f, { scan, v });
+  return v;
+}
+
+function computeFindingTargets(f: AuditFinding, scan: ScanResult): FindingTargets {
   const text = [f.location, f.evidence, f.issue].filter(Boolean).join('  ');
   const out: FindingTargets = { tables: [], rels: [], page: null, measure: null };
 
