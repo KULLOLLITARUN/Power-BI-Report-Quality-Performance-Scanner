@@ -99,6 +99,7 @@ def _run_ts_scanner(fixture_dir: Path) -> dict:
         ["node", str(HARNESS_BUNDLE), str(fixture_dir)],
         capture_output=True,
         text=True,
+        encoding="utf-8",   # node writes UTF-8; the Windows default code page would garble "→"
         timeout=30,
     )
     assert result.returncode == 0, f"parityHarness.cjs failed on {fixture_dir.name}: {result.stderr}"
@@ -139,6 +140,20 @@ def test_missing_measures_match_python_engine(fixture_dir: Path):
         if i.rule_id == "REPORT_MISSING_MEASURE"
     )
     assert _run_ts_scanner(fixture_dir)["missing_measures"] == py_missing, fixture_dir.name
+
+
+_NEW_RULES = {"DAX_DIVISION_OPERATOR", "DAX_DEEP_NESTED_IF", "MODEL_ONE_TO_ONE_RELATIONSHIP", "REPORT_EMPTY_PAGE"}
+
+
+@pytest.mark.parametrize("fixture_dir", _fixture_dirs(), ids=lambda p: p.name)
+def test_new_rule_evidence_matches_python_engine(fixture_dir: Path):
+    """D007, D008, M009 and R005: both engines must write the same location and evidence text."""
+    py = sorted(
+        [i.rule_id, i.location, i.evidence]
+        for i in ScanService.execute_scan(fixture_dir).issues
+        if i.rule_id in _NEW_RULES
+    )
+    assert _run_ts_scanner(fixture_dir)["new_rule_evidence"] == py, fixture_dir.name
 
 
 def _run_ts_locations(project_dir: Path) -> list[tuple[str, str]]:

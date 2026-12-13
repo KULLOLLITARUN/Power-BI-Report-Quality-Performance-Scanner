@@ -34,6 +34,8 @@ from pbiscan.rules.dax import (
     check_unused_measures,
     check_iferror_usage,
     check_missing_format_string,
+    check_division_operator,
+    check_deep_nested_if,
 )
 from pbiscan.rules.custom import custom_recommendations, parse_custom_rules, run_custom_rules
 from pbiscan.rules.model import MODEL_RULES
@@ -42,6 +44,7 @@ from pbiscan.rules.report import (
     check_missing_measures,
     check_missing_columns,
     check_slicer_bloat,
+    check_empty_pages,
 )
 
 DEFAULT_CONFIG: dict[str, Any] = {
@@ -393,11 +396,14 @@ class ScanService:
         findings.extend(check_unused_measures(report))                                     # D004
         findings.extend(check_iferror_usage(report))                                       # D005
         findings.extend(check_missing_format_string(report))                               # D006
+        findings.extend(check_division_operator(report))                                   # D007
+        findings.extend(check_deep_nested_if(report))                                      # D008
 
         findings.extend(check_visual_bloat(report, max_visuals=max_visuals))              # R001
         findings.extend(check_slicer_bloat(report, max_slicers=max_slicers))              # R002
         findings.extend(check_missing_measures(report))                                    # R003
         findings.extend(check_missing_columns(report))                                     # R004
+        findings.extend(check_empty_pages(report))                                         # R005
 
         findings.extend(run_custom_rules(report, custom_rules))                            # custom_rules in config
 

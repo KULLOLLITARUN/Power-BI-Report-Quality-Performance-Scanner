@@ -92,4 +92,7 @@ class TestCheckSlicerBloat:
 # Registry
 # ---------------------------------------------------------------------------
 def test_report_rules_registry():
-    assert len(REPORT_RULES) == 4
+    from pbiscan.rules.report import check_empty_pages
+
+    assert len(REPORT_RULES) == 5
+    assert check_empty_pages in REPORT_RULES

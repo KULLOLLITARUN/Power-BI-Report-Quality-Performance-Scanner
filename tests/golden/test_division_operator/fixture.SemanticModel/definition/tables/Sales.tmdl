@@ -1,0 +1,20 @@
+table Sales
+	column Amount = 100
+		dataType: int64
+
+	column Cost = 50
+		dataType: int64
+
+	column Region = "East"
+		dataType: string
+
+	measure TotalSales = SUM(Sales[Amount]) + [Percent] + [Guarded] + [Commented] + [Quoted] + [Fixed] + [Scientific]
+	measure RiskyRatio = SUM(Sales[Amount]) / SUM(Sales[Cost])
+	measure RiskyTwice = SUM(Sales[Amount]) / COUNTROWS(Sales) + SUM(Sales[Cost]) / (COUNTROWS(Sales) + 1)
+	measure Percent = SUM(Sales[Amount]) / 100
+	measure Fixed = SUM(Sales[Amount]) / 2.5 * 3
+	measure Scientific = SUM(Sales[Amount]) / 1e6
+	measure Guarded = DIVIDE(SUM(Sales[Amount]), SUM(Sales[Cost]))
+	measure Commented = SUM(Sales[Amount]) // / SUM(Sales[Cost])
+	measure Quoted = "a/b" & [Path/Name]
+	measure 'Path/Name' = "x"

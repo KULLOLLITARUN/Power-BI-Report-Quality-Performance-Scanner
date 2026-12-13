@@ -1,0 +1,6 @@
+table CustomerProfile
+	column CustomerId = 1
+		dataType: int64
+
+	column Bio = "B"
+		dataType: string

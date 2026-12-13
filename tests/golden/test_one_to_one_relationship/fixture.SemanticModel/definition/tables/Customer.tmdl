@@ -1,0 +1,6 @@
+table Customer
+	column Id = 1
+		dataType: int64
+
+	column Name = "A"
+		dataType: string

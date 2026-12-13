@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  countUnsafeDivisions,
   hasNestedCalculate,
   looksLikeDateTableName,
   looksLikeDimensionName,
+  maxIfDepth,
   parseDroppedPbip,
   returnsText,
   stripDaxComments,
@@ -159,5 +161,54 @@ describe('TMDL measure format strings', () => {
     expect(b.expression).toContain('formatStringDefinition');
     expect(c.format_string).toBe('');
     expect(c.dynamic_format).toBe(false);
+  });
+});
+
+// The same cases are checked in tests/unit/test_new_rules.py, so the two engines cannot drift.
+describe('D007 countUnsafeDivisions', () => {
+  const cases: [string, number][] = [
+    ['[A] / [B]', 1],
+    ['[A]/[B]', 1],
+    ['[A] /\n [B]', 1],
+    ['([A] - [B]) / (1 + [C])', 1],
+    ['[A] / [B] + [C] / [D]', 2],
+    ['[A] / COUNTROWS(Sales)', 1],
+    ['[A] / 100', 0],
+    ['[A] / 2.5 * 3', 0],
+    ['[A] / .5', 0],
+    ['[A] / 1e6', 0],
+    ['[A] / 2.5E-3', 0],
+    ['[A] / 1e6x', 1],
+    ['DIVIDE([A], [B])', 0],
+    ['[A] // / [B]', 0],
+    ['[A] -- / [B]', 0],
+    ['/* / [B] */ [A]', 0],
+    ['"a/b" & [A]', 0],
+    ['[a/b] + [A]', 0],
+    ["'Dim/Date'[Year] + 1", 0],
+  ];
+  it.each(cases)('%j has %i unsafe division(s)', (expr, n) => {
+    expect(countUnsafeDivisions(expr)).toBe(n);
+  });
+});
+
+describe('D008 maxIfDepth', () => {
+  const cases: [string, number][] = [
+    ['IF(a, 1, 2)', 1],
+    ['IF(a, 1, 2) + IF(b, 1, 2)', 1],
+    ['IF(a, 1, IF(b, 2, 3))', 2],
+    ['IF(a, 1, IF(b, 2, IF(c, 3, IF(d, 4, 5))))', 4],
+    ['IF(a, IF(b, IF(c, IF(d, 1, 2), 3), 4), 5)', 4],
+    ['IF(a, IF(b, 1, 2), IF(c, 3, IF(d, 4, 5)))', 3],
+    ['IFERROR(IF(a, 1, IF(b, 2, 3)), 0)', 2],
+    ['IF(MAX(IF(x, 1, 2), IF(y, IF(z, 1, 2), 3)), 1, 0)', 3],
+    ['SWITCH(TRUE(), a, 1, b, 2, 3)', 0],
+    ['"IF(IF(IF(IF(" & IF(a, 1, 2)', 1],
+    ['IF(a, 1, 2) // IF(IF(IF(IF(', 1],
+    ['[IF(IF(IF(IF(] + 1', 0],
+    ['MODIFY(a)', 0],
+  ];
+  it.each(cases)('%j nests IF %i deep', (expr, n) => {
+    expect(maxIfDepth(expr)).toBe(n);
   });
 });

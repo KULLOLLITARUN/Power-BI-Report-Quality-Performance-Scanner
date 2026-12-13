@@ -310,7 +310,11 @@ class TestCheckUnusedMeasures:
 # Registry test
 # ---------------------------------------------------------------------------
 def test_dax_rules_registry():
-    assert len(DAX_RULES) == 6
+    from pbiscan.rules.dax import check_deep_nested_if, check_division_operator
+
+    assert len(DAX_RULES) == 8
+    assert check_division_operator in DAX_RULES
+    assert check_deep_nested_if in DAX_RULES
 
 
 # ---------------------------------------------------------------------------

@@ -497,6 +497,109 @@ def check_missing_format_string(report: CanonicalReport) -> list[RuleFinding]:
 
 
 # ---------------------------------------------------------------------------
+# D007 — Division with the "/" operator
+# ---------------------------------------------------------------------------
+
+# A divisor that is a plain number (`/ 100`, `/ 1000.0`, `/ 1e6`) cannot be zero or blank, so it is fine.
+# Anything else (`/ [Cost]`, `/ (a + b)`, `/ COUNTROWS(...)`) can be, and then `/` returns
+# infinity or NaN where DIVIDE() would return a blank. Mirrored by the same pattern in
+# studio-ui/src/engine/clientScanner.ts.
+_FIXED_NUMBER_DIVISOR = re.compile(r"\s*(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?(?![\w\[(.'\"])")
+
+
+def count_unsafe_divisions(expression: str) -> int:
+    """Number of `/` operators whose divisor is not a plain number.
+
+    Comments, text literals and names are blanked first, so a `/` inside them is not counted.
+    """
+    code = _walk_dax(expression, drop_comments=True, blank="all")
+    count = 0
+    for match in re.finditer("/", code):
+        if not _FIXED_NUMBER_DIVISOR.match(code, match.end()):
+            count += 1
+    return count
+
+
+def check_division_operator(report: CanonicalReport) -> list[RuleFinding]:
+    """D007 — Detect measures that divide with `/` by something that can be zero or blank.
+
+    `/` returns infinity or NaN on a zero divisor, which shows in a visual as an error value or
+    an odd number. DIVIDE() returns a blank (or a value you choose) instead, and handles the
+    check in one call.
+
+    Confidence: 70% (the `/` is certain; whether the divisor can be zero is not known, and a
+    measure that guards the divisor with IF or a filter is fine).
+    """
+    findings: list[RuleFinding] = []
+    for measure in report.dax.measures:
+        count = count_unsafe_divisions(measure.expression)
+        if count:
+            findings.append(new_finding(
+                "DAX_DIVISION_OPERATOR",
+                evidence=(
+                    f"Measure '{measure.name}' [{measure.table}]: "
+                    f"{count} division(s) with '/' by something that is not a fixed number"
+                ),
+                location=f"Measure: {measure.name}",
+            ))
+    return findings
+
+
+# ---------------------------------------------------------------------------
+# D008 — Deeply nested IF
+# ---------------------------------------------------------------------------
+
+MAX_IF_DEPTH = 4
+_IF_OR_PAREN = re.compile(r"\bIF\s*\(|\(|\)", re.IGNORECASE)
+
+
+def max_if_depth(expression: str) -> int:
+    """Deepest nesting of IF() calls, counting an IF inside another IF's arguments.
+
+    Comments, text literals and names are blanked first. Mirrored by maxIfDepth in
+    studio-ui/src/engine/clientScanner.ts.
+    """
+    code = _walk_dax(expression, drop_comments=True, blank="all")
+    stack: list[bool] = []   # one entry per open parenthesis; True when it opened an IF(
+    depth = best = 0
+    for match in _IF_OR_PAREN.finditer(code):
+        token = match.group(0)
+        if token == ")":
+            if stack and stack.pop():
+                depth -= 1
+        else:
+            is_if = token != "("
+            stack.append(is_if)
+            if is_if:
+                depth += 1
+                best = max(best, depth)
+    return best
+
+
+def check_deep_nested_if(report: CanonicalReport) -> list[RuleFinding]:
+    """D008 — Detect measures that nest IF() four or more levels deep.
+
+    A long chain of nested IF() is hard to read and to change safely. SWITCH() states the same
+    branches flat, and SWITCH(TRUE(), ...) handles ranges.
+
+    Confidence: 75% (the depth is exact; whether a restructure is worth it is a judgement).
+    """
+    findings: list[RuleFinding] = []
+    for measure in report.dax.measures:
+        depth = max_if_depth(measure.expression)
+        if depth >= MAX_IF_DEPTH:
+            findings.append(new_finding(
+                "DAX_DEEP_NESTED_IF",
+                evidence=(
+                    f"Measure '{measure.name}' [{measure.table}]: "
+                    f"IF() is nested {depth} levels deep (threshold: {MAX_IF_DEPTH})"
+                ),
+                location=f"Measure: {measure.name}",
+            ))
+    return findings
+
+
+# ---------------------------------------------------------------------------
 # Rule registry
 # ---------------------------------------------------------------------------
 
@@ -507,4 +610,6 @@ DAX_RULES = [
     check_unused_measures,
     check_iferror_usage,
     check_missing_format_string,
+    check_division_operator,
+    check_deep_nested_if,
 ]

@@ -31,16 +31,20 @@ RULE_CATALOG: tuple[RuleSpec, ...] = (
     RuleSpec("M006", "M_HARDCODED_DATA_SOURCE", "model", "HIGH", 95),
     RuleSpec("M007", "MODEL_AUTO_DATETIME_BLOAT", "model", "MEDIUM", 100),
     RuleSpec("M008", "M_LOCAL_OR_NETWORK_SOURCE", "model", "ADVISORY", 70),
+    RuleSpec("M009", "MODEL_ONE_TO_ONE_RELATIONSHIP", "model", "ADVISORY", 65),
     RuleSpec("D001", "DAX_SUSPICIOUS_PATTERN", "dax", "ADVISORY", 65),
     RuleSpec("D002", "DAX_EXCESSIVE_CALC_COLUMNS", "dax", "MEDIUM", 100),
     RuleSpec("D003", "DAX_DUPLICATE_MEASURE", "dax", "MEDIUM", 90),
     RuleSpec("D004", "DAX_UNUSED_MEASURE", "dax", "ADVISORY", 95),
     RuleSpec("D005", "DAX_IFERROR_USAGE", "dax", "ADVISORY", 90),
     RuleSpec("D006", "DAX_MISSING_FORMAT_STRING", "dax", "ADVISORY", 60),
+    RuleSpec("D007", "DAX_DIVISION_OPERATOR", "dax", "ADVISORY", 70),
+    RuleSpec("D008", "DAX_DEEP_NESTED_IF", "dax", "ADVISORY", 75),
     RuleSpec("R001", "REPORT_VISUAL_BLOAT", "report", "MEDIUM", 100),
     RuleSpec("R002", "REPORT_SLICER_BLOAT", "report", "MEDIUM", 100),
     RuleSpec("R003", "REPORT_MISSING_MEASURE", "report", "MEDIUM", 90),
     RuleSpec("R004", "REPORT_MISSING_COLUMN", "report", "MEDIUM", 85),
+    RuleSpec("R005", "REPORT_EMPTY_PAGE", "report", "ADVISORY", 85),
 )
 
 RULES_BY_ID: dict[str, RuleSpec] = {spec.rule_id: spec for spec in RULE_CATALOG}
