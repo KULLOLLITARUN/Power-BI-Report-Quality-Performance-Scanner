@@ -302,6 +302,36 @@ function selectProjectFiles(files: DroppedFile[]): DroppedFile[] {
   });
 }
 
+// D007 helpers (mirror pbiscan.rules.dax.count_unsafe_divisions): a `/` whose divisor is a plain
+// number is fine; any other divisor can be zero or blank. Comments, text literals and names are blanked first.
+const FIXED_NUMBER_DIVISOR = /^\s*(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?(?![\w[(.'"])/;
+export function countUnsafeDivisions(expr: string): number {
+  const code = walkDax(expr, true, 'all');
+  let count = 0;
+  for (let i = code.indexOf('/'); i !== -1; i = code.indexOf('/', i + 1)) {
+    if (!FIXED_NUMBER_DIVISOR.test(code.slice(i + 1))) count++;
+  }
+  return count;
+}
+
+// D008 helper (mirrors pbiscan.rules.dax.max_if_depth): deepest nesting of IF() calls.
+const MAX_IF_DEPTH = 4;
+export function maxIfDepth(expr: string): number {
+  const code = walkDax(expr, true, 'all');
+  const stack: boolean[] = []; // one entry per open parenthesis; true when it opened an IF(
+  let depth = 0, best = 0;
+  for (const m of code.matchAll(/\bIF\s*\(|\(|\)/gi)) {
+    if (m[0] === ')') {
+      if (stack.length && stack.pop()) depth--;
+    } else {
+      const isIf = m[0] !== '(';
+      stack.push(isIf);
+      if (isIf) { depth++; best = Math.max(best, depth); }
+    }
+  }
+  return best;
+}
+
 /** Called as the scan advances: `fraction` runs 0..1, `label` names the current stage. Reporting only. */
 export type ScanProgress = (fraction: number, label: string) => void;
 
@@ -520,6 +550,21 @@ export function parseDroppedPbip(files: DroppedFile[], projectName: string = "up
       });
     }
 
+  }
+
+  // M009: one-to-one relationships (mirrors pbiscan.rules.model.check_one_to_one)
+  for (const rel of relationships) {
+    if (['onetoone', 'one_to_one', '1:1', 'one:one'].includes((rel.cardinality || '').toLowerCase())) {
+      findings.push({
+        ...ruleMeta('MODEL_ONE_TO_ONE_RELATIONSHIP'),
+        title: 'One-to-one relationship',
+        issue: 'Two tables are joined by a relationship with one-to-one cardinality.',
+        evidence: `${rel.from_table}[${rel.from_column}] \u2192 ${rel.to_table}[${rel.to_column}], cardinality=oneToOne`,
+        impact: 'Two tables that match one row to one row usually describe the same thing. Keeping them apart adds a relationship and a join to every visual that uses both.',
+        recommendation: 'Consider merging the two tables into one. Keep them separate only for a reason, such as row-level security on one of them.',
+        location: `${rel.from_table}[${rel.from_column}] \u2192 ${rel.to_table}[${rel.to_column}]`,
+      });
+    }
   }
 
   // M005: Fact-to-fact relationships (mirrors pbiscan.rules.model.check_fact_to_fact)
@@ -790,6 +835,52 @@ export function parseDroppedPbip(files: DroppedFile[], projectName: string = "up
       impact: 'Without a format string a measure shows as a raw number in every visual, and each report author has to format it by hand.',
       recommendation: 'Set a format string on each listed measure that returns a number. Measures that return text need none.',
       location: `Table: ${table}`,
+    });
+  }
+
+  // D007: division with the "/" operator (mirrors pbiscan.rules.dax.check_division_operator)
+  for (const m of measures) {
+    const n = countUnsafeDivisions(m.expression);
+    if (n) {
+      findings.push({
+        ...ruleMeta('DAX_DIVISION_OPERATOR'),
+        title: 'Division with the / operator',
+        issue: 'A measure divides with the / operator by something that is not a fixed number.',
+        evidence: `Measure '${m.name}' [${m.table}]: ${n} division(s) with '/' by something that is not a fixed number`,
+        impact: 'If the divisor is zero, / returns infinity or NaN, which shows as an error value or an odd number. DIVIDE() returns a blank instead.',
+        recommendation: 'Use DIVIDE(numerator, denominator). Division by a fixed number such as 100 can stay as it is.',
+        location: `Measure: ${m.name}`,
+      });
+    }
+  }
+
+  // D008: IF nested four or more levels deep (mirrors pbiscan.rules.dax.check_deep_nested_if)
+  for (const m of measures) {
+    const depth = maxIfDepth(m.expression);
+    if (depth >= MAX_IF_DEPTH) {
+      findings.push({
+        ...ruleMeta('DAX_DEEP_NESTED_IF'),
+        title: 'IF nested four or more levels deep',
+        issue: 'A measure nests IF() calls four or more levels deep.',
+        evidence: `Measure '${m.name}' [${m.table}]: IF() is nested ${depth} levels deep (threshold: ${MAX_IF_DEPTH})`,
+        impact: 'A long chain of nested IF() is hard to read and easy to get wrong when a branch changes.',
+        recommendation: 'Rewrite the chain with SWITCH(), for example SWITCH(TRUE(), condition1, result1, ..., else_result), and move repeated parts into VAR.',
+        location: `Measure: ${m.name}`,
+      });
+    }
+  }
+
+  // R005: visible page with no visuals (mirrors pbiscan.rules.report.check_empty_pages)
+  for (const p of pages) {
+    if (p.is_hidden || p.visual_count !== 0) continue;
+    findings.push({
+      ...ruleMeta('REPORT_EMPTY_PAGE'),
+      title: 'Page with no visuals',
+      issue: 'A visible report page contains no visuals.',
+      evidence: `Page '${p.display_name}' has no visuals.`,
+      impact: 'Readers can open a blank page, which looks unfinished. It is usually a leftover from editing.',
+      recommendation: 'Delete the page if it is a leftover, or hide it until it has content.',
+      location: `Page: ${p.display_name}`,
     });
   }
 
@@ -1782,6 +1873,10 @@ export const RULE_CATALOG: Record<string, RuleMeta> = {
   DAX_DUPLICATE_MEASURE: { category: 'dax', severity: 'MEDIUM', confidence: 90 },
   DAX_UNUSED_MEASURE: { category: 'dax', severity: 'ADVISORY', confidence: 95 },
   DAX_IFERROR_USAGE: { category: 'dax', severity: 'ADVISORY', confidence: 90 },
+  DAX_DIVISION_OPERATOR: { category: 'dax', severity: 'ADVISORY', confidence: 70 },
+  DAX_DEEP_NESTED_IF: { category: 'dax', severity: 'ADVISORY', confidence: 75 },
+  MODEL_ONE_TO_ONE_RELATIONSHIP: { category: 'model', severity: 'ADVISORY', confidence: 65 },
+  REPORT_EMPTY_PAGE: { category: 'report', severity: 'ADVISORY', confidence: 85 },
   DAX_MISSING_FORMAT_STRING: { category: 'dax', severity: 'ADVISORY', confidence: 60 },
   REPORT_VISUAL_BLOAT: { category: 'report', severity: 'MEDIUM', confidence: 100 },
   REPORT_SLICER_BLOAT: { category: 'report', severity: 'MEDIUM', confidence: 100 },

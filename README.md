@@ -12,7 +12,7 @@
 
 ## What it does
 
-- **Scans** a `.pbip` project against 18 rules for the model, DAX and report layout, and gives a health score from 0 to 100.
+- **Scans** a `.pbip` project against 22 rules for the model, DAX and report layout, and gives a health score from 0 to 100.
 - **Gates CI.** Fail a build when the score drops or a severity appears. Output as HTML, JSON, SARIF (GitHub Code Scanning) or JUnit XML.
 - **Fixes** four kinds of finding with a reviewable plan, a sandbox check and a backup (`pbiscan fix`).
 - **Compares** two scans and reports what is new, resolved or worse (`pbiscan diff`).
@@ -55,16 +55,20 @@ You can pass either the `.pbip` file or the project folder. If a folder holds se
 | `M_HARDCODED_DATA_SOURCE` | High | 95% | File paths that exist only on one machine, such as `C:\Users\...`, `D:\Data\...` or `/Volumes/...`, in Power Query. They break scheduled refresh. |
 | `MODEL_AUTO_DATETIME_BLOAT` | Medium | 100% | Hidden `LocalDateTable_*` tables created by Auto Date/Time. |
 | `M_LOCAL_OR_NETWORK_SOURCE` | Advisory | 70% | A network share (`\\server\share`) or a database server on this machine (`localhost`, `(local)`, `.`) in Power Query. Refresh in the service needs a gateway that can reach it. |
+| `MODEL_ONE_TO_ONE_RELATIONSHIP` | Advisory | 65% | One-to-one relationships. The two tables usually describe the same thing and can be merged. |
 | `DAX_SUSPICIOUS_PATTERN` | Advisory | 65% | Patterns worth a second look, such as `FILTER(ALL(...))` and nested `CALCULATE`. |
 | `DAX_EXCESSIVE_CALC_COLUMNS` | Medium | 100% | Tables with many calculated columns. |
 | `DAX_DUPLICATE_MEASURE` | Medium | 90% | Measures with the same formula. |
 | `DAX_UNUSED_MEASURE` | Advisory | 95% | Measures that no visual, filter, bookmark, calculation group, field parameter, role or other measure uses. |
 | `DAX_IFERROR_USAGE` | Advisory | 90% | Measures that call `IFERROR()` or `ISERROR()`, which can slow a measure and hide errors. |
 | `DAX_MISSING_FORMAT_STRING` | Advisory | 60% | Tables with visible measures that have no format string (one finding per table). Hidden, dynamically formatted and text-returning measures are skipped. |
+| `DAX_DIVISION_OPERATOR` | Advisory | 70% | Measures that divide with `/` by something other than a fixed number. A zero divisor gives infinity or NaN where `DIVIDE()` gives a blank. |
+| `DAX_DEEP_NESTED_IF` | Advisory | 75% | Measures that nest `IF()` four or more levels deep. `SWITCH()` states the same branches flat. |
 | `REPORT_VISUAL_BLOAT` | Medium | 100% | Pages with too many visuals. |
 | `REPORT_SLICER_BLOAT` | Medium | 100% | Pages with too many slicers. |
 | `REPORT_MISSING_MEASURE` | Medium | 90% | A visual or page filter that uses a measure nothing defines. |
 | `REPORT_MISSING_COLUMN` | Medium | 85% | A visual or page filter that uses a column its table no longer has. |
+| `REPORT_EMPTY_PAGE` | Advisory | 85% | A visible page with no visuals. Hidden pages are skipped. |
 
 Rules below 100% confidence are heuristics. They can flag a design that is intentional. Suppress those (see [Suppressions](#suppressions)) rather than ignoring the report.
 

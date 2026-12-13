@@ -299,6 +299,37 @@ def check_auto_datetime_bloat(report: CanonicalReport) -> list[RuleFinding]:
 
 
 # ---------------------------------------------------------------------------
+# M009 — One-to-one relationship
+# ---------------------------------------------------------------------------
+
+def check_one_to_one(report: CanonicalReport) -> list[RuleFinding]:
+    """M009 — Detect one-to-one relationships.
+
+    Two tables joined one-to-one usually describe the same entity and can be merged into one
+    table, which drops a relationship and a join from every query that spans them.
+
+    Confidence: 65%. Some one-to-one links are deliberate, for example a security or
+    sensitive-column table kept apart, or a wide table split by refresh rate.
+    """
+    findings: list[RuleFinding] = []
+    for rel in report.model.relationships:
+        if rel.cardinality.lower() in ("onetoone", "one_to_one", "1:1", "one:one"):
+            findings.append(new_finding(
+                "MODEL_ONE_TO_ONE_RELATIONSHIP",
+                evidence=(
+                    f"{rel.from_table}[{rel.from_column}] \u2192 "
+                    f"{rel.to_table}[{rel.to_column}], "
+                    "cardinality=oneToOne"
+                ),
+                location=(
+                    f"{rel.from_table}[{rel.from_column}] \u2192 "
+                    f"{rel.to_table}[{rel.to_column}]"
+                ),
+            ))
+    return findings
+
+
+# ---------------------------------------------------------------------------
 # Rule registry — used by the pipeline
 # ---------------------------------------------------------------------------
 
@@ -311,4 +342,5 @@ MODEL_RULES = [
     check_hardcoded_data_sources,
     check_auto_datetime_bloat,
     check_local_or_network_sources,
+    check_one_to_one,
 ]

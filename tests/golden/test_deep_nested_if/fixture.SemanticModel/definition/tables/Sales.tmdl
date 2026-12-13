@@ -1,0 +1,19 @@
+table Sales
+	column Amount = 100
+		dataType: int64
+
+	column Cost = 50
+		dataType: int64
+
+	column Region = "East"
+		dataType: string
+
+	measure TotalSales = SUM(Sales[Amount]) + [ThreeLevels] + [Siblings] + [FlatSwitch] + [Quoted] + [Commented]
+	measure DeepTier = IF(SUM(Sales[Amount]) > 3, "a", IF(SUM(Sales[Amount]) > 2, "b", IF(SUM(Sales[Amount]) > 1, "c", IF(SUM(Sales[Amount]) > 0, "d", "e"))))
+	measure DeeperTier = IF(SUM(Sales[Amount]) > 4, 1, IF(SUM(Sales[Amount]) > 3, 2, IF(SUM(Sales[Amount]) > 2, 3, IF(SUM(Sales[Amount]) > 1, 4, IF(SUM(Sales[Amount]) > 0, 5, 6)))))
+	measure ThreeLevels = IF(SUM(Sales[Amount]) > 2, "a", IF(SUM(Sales[Amount]) > 1, "b", IF(SUM(Sales[Amount]) > 0, "c", "d")))
+	measure Siblings = IF(SUM(Sales[Amount]) > 3, IF(SUM(Sales[Amount]) > 4, 1, 2), IF(SUM(Sales[Amount]) > 2, 3, IF(SUM(Sales[Amount]) > 1, 4, 5)))
+	measure FlatSwitch = SWITCH(TRUE(), SUM(Sales[Amount]) > 3, "a", SUM(Sales[Amount]) > 2, "b", SUM(Sales[Amount]) > 1, "c", SUM(Sales[Amount]) > 0, "d", "e")
+	measure Quoted = "IF(IF(IF(IF(" & [IF(IF(IF(IF(]
+	measure Commented = SUM(Sales[Amount]) // IF(1, IF(1, IF(1, IF(1, 1, 1), 1), 1), 1)
+	measure 'IF(IF(IF(IF(' = "x"

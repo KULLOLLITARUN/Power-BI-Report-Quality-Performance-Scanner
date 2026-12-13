@@ -73,6 +73,9 @@ function referenceSummary(result: ScanResult) {
   };
 }
 
+// Rules whose evidence text is compared across engines (see test_new_rule_evidence_matches_python_engine).
+const NEW_RULES = new Set(['DAX_DIVISION_OPERATOR', 'DAX_DEEP_NESTED_IF', 'MODEL_ONE_TO_ONE_RELATIONSHIP', 'REPORT_EMPTY_PAGE']);
+
 const fixtureDir = process.argv[2];
 if (!fixtureDir) {
   console.error('Usage: parityHarness.cjs <fixture-dir> [--verbose] | --scoring-constants | --overall-scores');
@@ -98,6 +101,10 @@ if (process.argv[3] === '--verbose') {
       missing_measures: result.findings
         .filter((f) => f.rule_id === 'REPORT_MISSING_MEASURE')
         .map((f) => [f.location, f.evidence])
+        .sort(),
+      new_rule_evidence: result.findings
+        .filter((f) => NEW_RULES.has(f.rule_id))
+        .map((f) => [f.rule_id, f.location, f.evidence])
         .sort(),
       warnings: result.warnings,
       page_layout: pageLayout(result.pages),

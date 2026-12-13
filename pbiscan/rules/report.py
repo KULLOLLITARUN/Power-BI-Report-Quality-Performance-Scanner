@@ -1,4 +1,4 @@
-"""Report quality rules — R001 to R004.
+"""Report quality rules — R001 to R005.
 
 Each function:
   - accepts a CanonicalReport (and optional threshold from config)
@@ -207,6 +207,31 @@ def check_missing_columns(report: CanonicalReport) -> list[RuleFinding]:
 
 
 # ---------------------------------------------------------------------------
+# R005 — Empty page
+# ---------------------------------------------------------------------------
+
+def check_empty_pages(report: CanonicalReport) -> list[RuleFinding]:
+    """R005 — Detect visible pages that hold no visuals.
+
+    A hidden page is skipped: a hidden page with nothing on it is rare, and a tooltip or
+    drill-through page is hidden by design.
+
+    Confidence: 85% (the count is exact; a blank page can still be a placeholder on purpose).
+    """
+    findings: list[RuleFinding] = []
+    for page in report.report.pages:
+        if page.is_hidden:
+            continue
+        if page.visual_count == 0:
+            findings.append(new_finding(
+                "REPORT_EMPTY_PAGE",
+                evidence=f"Page '{page.label}' has no visuals.",
+                location=f"Page: {page.label}",
+            ))
+    return findings
+
+
+# ---------------------------------------------------------------------------
 # Rule registry
 # ---------------------------------------------------------------------------
 
@@ -215,4 +240,5 @@ REPORT_RULES = [
     check_slicer_bloat,
     check_missing_measures,
     check_missing_columns,
+    check_empty_pages,
 ]

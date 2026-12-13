@@ -112,6 +112,27 @@ RECOMMENDATIONS: dict[str, dict[str, str]] = {
         ),
     },
 
+    "MODEL_ONE_TO_ONE_RELATIONSHIP": {
+        "title": "One-to-one relationship",
+        "issue": (
+            "Two tables are joined by a relationship with one-to-one cardinality."
+        ),
+        "impact": (
+            "Two tables that match one row to one row usually describe the same "
+            "thing. Keeping them apart adds a relationship, and every visual that "
+            "uses columns from both pays for the join. Confidence is 65% because "
+            "some one-to-one links are deliberate, for example a table of "
+            "sensitive columns kept apart for security, or a very wide table "
+            "split by how often each half refreshes."
+        ),
+        "recommendation": (
+            "Consider merging the two tables into one, in Power Query or at the "
+            "source, so the model holds a single table and no relationship. Keep "
+            "them separate only when there is a reason, such as row-level "
+            "security on one of them, and suppress this finding when so."
+        ),
+    },
+
     "M_LOCAL_OR_NETWORK_SOURCE": {
         "title": "Network share or local server in a data source",
         "issue": (
@@ -299,6 +320,46 @@ RECOMMENDATIONS: dict[str, dict[str, str]] = {
         ),
     },
 
+    "DAX_DIVISION_OPERATOR": {
+        "title": "Division with the / operator",
+        "issue": (
+            "A measure divides with the / operator by something that is not a "
+            "fixed number."
+        ),
+        "impact": (
+            "If the divisor is zero, / returns infinity or NaN, which shows in a "
+            "visual as an error value or an odd number, and one such value can "
+            "spoil a total. DIVIDE() returns a blank, or a value you choose, "
+            "instead. Confidence is 70% because pbiscan cannot tell whether the "
+            "divisor can be zero, and a measure that already guards it is fine."
+        ),
+        "recommendation": (
+            "Use DIVIDE(numerator, denominator) or DIVIDE(numerator, denominator, "
+            "alternate_result). Division by a fixed number such as 100 can stay "
+            "as it is. If the measure already guards the divisor, suppress this "
+            "finding."
+        ),
+    },
+
+    "DAX_DEEP_NESTED_IF": {
+        "title": "IF nested four or more levels deep",
+        "issue": (
+            "A measure nests IF() calls four or more levels deep."
+        ),
+        "impact": (
+            "A long chain of nested IF() is hard to read, and a change to one "
+            "branch is easy to get wrong. It also hides the intent: the branches "
+            "are usually a flat list of conditions. Confidence is 75% because the "
+            "depth is exact but a restructure is a judgement call."
+        ),
+        "recommendation": (
+            "Rewrite the chain with SWITCH(). Use SWITCH(TRUE(), condition1, "
+            "result1, condition2, result2, ..., else_result) for ranges, or "
+            "SWITCH(expression, value1, result1, ...) to match exact values. Move "
+            "repeated sub-expressions into VAR so each is written once."
+        ),
+    },
+
     "DAX_UNUSED_MEASURE": {
         "title": "Potentially unused measure",
         "issue": (
@@ -380,6 +441,24 @@ RECOMMENDATIONS: dict[str, dict[str, str]] = {
             "in the model. If the measure was renamed, use the new name. If it is a "
             "report-level measure, check that the report's reportExtensions.json is "
             "part of this project."
+        ),
+    },
+
+    "REPORT_EMPTY_PAGE": {
+        "title": "Page with no visuals",
+        "issue": (
+            "A visible report page contains no visuals."
+        ),
+        "impact": (
+            "Readers can open a blank page, which looks unfinished and adds a "
+            "tab to the report for nothing. It is usually a leftover from "
+            "editing. Confidence is 85% because a blank page can be a "
+            "placeholder on purpose."
+        ),
+        "recommendation": (
+            "Delete the page if it is a leftover. If it is a placeholder for "
+            "later, hide it until it has content. A tooltip or drill-through "
+            "page that is empty by mistake needs its visuals added."
         ),
     },
 

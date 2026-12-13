@@ -1,0 +1,9 @@
+relationship Rel_Customer_Profile
+	fromColumn: Customer.Id
+	toColumn: CustomerProfile.CustomerId
+	fromCardinality: one
+	toCardinality: one
+
+relationship Rel_Sales_Customer
+	fromColumn: Sales.CustomerId
+	toColumn: Customer.Id

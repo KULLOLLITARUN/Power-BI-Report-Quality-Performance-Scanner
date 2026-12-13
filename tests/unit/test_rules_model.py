@@ -315,6 +315,9 @@ class TestCheckAutoDateTimeBloat:
 # Registry test
 # ---------------------------------------------------------------------------
 def test_model_rules_registry():
-    assert len(MODEL_RULES) == 8
+    from pbiscan.rules.model import check_one_to_one
+
+    assert len(MODEL_RULES) == 9
+    assert check_one_to_one in MODEL_RULES
     assert check_hardcoded_data_sources in MODEL_RULES
     assert check_auto_datetime_bloat in MODEL_RULES
