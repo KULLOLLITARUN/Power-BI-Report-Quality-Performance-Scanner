@@ -302,7 +302,11 @@ function selectProjectFiles(files: DroppedFile[]): DroppedFile[] {
   });
 }
 
-export function parseDroppedPbip(files: DroppedFile[], projectName: string = "uploaded_report.pbip"): ScanResult {
+/** Called as the scan advances: `fraction` runs 0..1, `label` names the current stage. Reporting only. */
+export type ScanProgress = (fraction: number, label: string) => void;
+
+export function parseDroppedPbip(files: DroppedFile[], projectName: string = "uploaded_report.pbip", onProgress?: ScanProgress): ScanResult {
+  onProgress?.(0.02, 'Reading project files');
   const tables: TableInfo[] = [];
   const relationships: RelationshipInfo[] = [];
   const measures: MeasureInfo[] = [];
@@ -342,7 +346,10 @@ export function parseDroppedPbip(files: DroppedFile[], projectName: string = "up
   const reportLevelFiles: DroppedFile[] = [];
 
   // 1. Process TMDL files
+  onProgress?.(0.08, 'Reading the model');
+  let fileNo = 0;
   for (const file of validFiles) {
+    onProgress?.(0.08 + 0.52 * (fileNo++ / Math.max(1, validFiles.length)), 'Reading the model');
     const lowerPath = file.path.toLowerCase().replace(/\\/g, '/');
 
     // RLS role TMDL (definition/roles/*.tmdl) — must be checked before the
@@ -483,6 +490,7 @@ export function parseDroppedPbip(files: DroppedFile[], projectName: string = "up
   const activeRootMeasures = new Set<string>([...visualMeasureRefs, ...semanticRefs.activeRootMeasureNames()]);
 
   // 2. Run quality rules
+  onProgress?.(0.66, 'Checking model rules');
   const findings: AuditFinding[] = [];
 
   // M001: Bidirectional
@@ -788,6 +796,7 @@ export function parseDroppedPbip(files: DroppedFile[], projectName: string = "up
   // R001 & R002: Visual & Slicer Bloat (hidden pages excluded, mirrors
   // pbiscan.rules.report — both check_visual_bloat and check_slicer_bloat skip
   // pages where visibility != 0)
+  onProgress?.(0.88, 'Checking report pages');
   for (const p of pages) {
     if (p.is_hidden) continue;
     if (p.visual_count > 15) {
@@ -920,6 +929,7 @@ export function parseDroppedPbip(files: DroppedFile[], projectName: string = "up
   }
 
   // Calculate Scores
+  onProgress?.(0.97, 'Scoring');
   const scores = calculateClientScores(findings);
 
   return {

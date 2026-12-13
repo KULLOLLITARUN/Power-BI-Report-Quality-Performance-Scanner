@@ -37,6 +37,8 @@ export interface SceneCallbacks {
   onVisualClick?: (index: number | null) => void;
   /** Start turning at once instead of waiting for the usual idle pause. */
   spinFromStart?: boolean;
+  /** Decorative use (landing hero): cheaper shadows and pixel ratio so it starts fast. */
+  lite?: boolean;
 }
 
 interface Node {
@@ -72,6 +74,9 @@ interface Tile {
 
 const GRID_Y = 0.003;
 const IDLE_BEFORE_SPIN = 3;
+/** Above this many tables the scene drops shadows, reflections, floor rings and glow sprites. It
+ *  blocked the page for seconds on 400 tables; the boxes, arcs, flags and labels stay the same. */
+const BIG_MODEL = 150;
 
 export class ModelScene {
   private renderer: THREE.WebGLRenderer;
@@ -126,10 +131,11 @@ export class ModelScene {
     private data: SceneData,
     private cb: SceneCallbacks = {},
   ) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    const big = data.tables.length > BIG_MODEL;
+    this.renderer = new THREE.WebGLRenderer({ antialias: !big, alpha: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, big ? 1 : cb.lite ? 1.5 : 2));
+    this.renderer.shadowMap.enabled = !big;
+    this.renderer.shadowMap.type = cb.lite ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.renderer.domElement.setAttribute('aria-hidden', 'true');
     stage.prepend(this.renderer.domElement);
     this.ok = true;
@@ -138,12 +144,12 @@ export class ModelScene {
     this.scene.add(new THREE.AmbientLight(0xffffff, 0.28));
     const sun = new THREE.DirectionalLight(0xffffff, 0.75);
     sun.position.set(10, 22, 8);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.castShadow = !big;
+    sun.shadow.mapSize.set(cb.lite ? 1024 : 2048, cb.lite ? 1024 : 2048);
     sun.shadow.bias = -0.0008;
     this.scene.add(sun);
     // Soft studio reflections: the plain lights above stay, this only adds depth and a faint sheen.
-    this.envFx = applyEnvironment(this.renderer, this.scene, 0.3);
+    this.envFx = big ? null : applyEnvironment(this.renderer, this.scene, 0.3);
 
     // ---- tables
     const pos = layoutTables(data.tables, data.relationships, data.roles);
@@ -155,8 +161,10 @@ export class ModelScene {
       extent = Math.max(extent, Math.abs(p.x) + w, Math.abs(p.z) + d);
       this.maxH = Math.max(this.maxH, h);
       const geo = new THREE.BoxGeometry(w, h, d); geo.translate(0, h / 2, 0);
-      const mesh = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({ roughness: 0.66, metalness: 0.03, clearcoat: 0.22, clearcoatRoughness: 0.45, transparent: true }));
-      mesh.castShadow = true; mesh.receiveShadow = true;
+      const mesh = new THREE.Mesh(geo, big
+        ? new THREE.MeshStandardMaterial({ roughness: 0.66, metalness: 0.03, transparent: true })
+        : new THREE.MeshPhysicalMaterial({ roughness: 0.66, metalness: 0.03, clearcoat: 0.22, clearcoatRoughness: 0.45, transparent: true }));
+      mesh.castShadow = !big; mesh.receiveShadow = !big;
       mesh.position.set(p.x, 0, p.z);
       const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ transparent: true }));
       mesh.add(edges);
@@ -164,11 +172,11 @@ export class ModelScene {
       let flag: Node['flag'] = null;
       if (data.tableSeverity.get(t.name)) {
         flag = new THREE.Mesh(new THREE.OctahedronGeometry(0.2), new THREE.MeshStandardMaterial({ roughness: 0.5, transparent: true }));
-        flag.castShadow = true;
+        flag.castShadow = !big;
         this.scene.add(flag);
       }
       let ring: Node['ring'] = null, glow: Node['glow'] = null;
-      if (flag) {
+      if (flag && !big) {
         ring = makeRing();
         ring.position.set(p.x, GRID_Y + 0.01, p.z);
         this.scene.add(ring);
@@ -319,8 +327,11 @@ export class ModelScene {
   }
 
   // ---------------------------------------------------------------- colours
+  private cssCache = new Map<string, string>();
   private col(name: string) {
-    const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    // paint() asks for the same few tokens once per table; a style read each time was slow on big models.
+    let v = this.cssCache.get(name);
+    if (v === undefined) { v = getComputedStyle(document.documentElement).getPropertyValue(name).trim(); this.cssCache.set(name, v); }
     return new THREE.Color(v || '#888888');
   }
   private isDark() {
@@ -329,6 +340,7 @@ export class ModelScene {
   }
 
   paint = () => {
+    this.cssCache.clear();
     const ink = this.col('--ink'), ink3 = this.col('--ink-3'), ruleStrong = this.col('--rule-strong'), rule = this.col('--rule');
     const accent = this.col('--accent');
     const grid = this.grid.material as THREE.LineBasicMaterial;
