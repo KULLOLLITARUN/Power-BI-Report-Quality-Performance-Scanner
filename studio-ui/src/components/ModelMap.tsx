@@ -81,6 +81,7 @@ export const ModelMap: React.FC<Props> = ({
         onTableClick: (n) => cbRef.current.onTableClick?.(n),
         onVisualClick: (i) => cbRef.current.onVisualClick?.(i),
         spinFromStart: ambient,
+        lite: ambient,
       });
     } catch (err) {
       console.error('3D map failed to start', err);

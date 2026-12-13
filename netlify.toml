@@ -3,10 +3,12 @@
   publish = "dist"
   command = "node -e \"const fs=require('fs'); fs.cpSync('../pbiscan/studio/dist', 'dist', {recursive: true});\""
 
+# A hosted copy has no server API. This is the form Netlify documents for a 404 rule; it needs
+# no force, because no file exists under /api/.
 [[redirects]]
   from = "/api/*"
+  to = "/404.html"
   status = 404
-  force = true
 
 [[redirects]]
   from = "/*"

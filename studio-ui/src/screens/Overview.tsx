@@ -8,7 +8,8 @@ import type { HistoryPoint } from '../lib/history';
 import { Ledger } from '../components/Ledger';
 import { FIXABLE_RULES, FindingDetail, FindingsList, findingKey } from '../components/Findings';
 import { groupByRule } from '../lib/groups';
-import { ModelMap, type MapFocus } from '../components/ModelMap';
+import { ModelMap } from '../components/LazyViews';
+import type { MapFocus } from '../components/ModelMap';
 import { Sheet, useMobile } from '../components/ui';
 import { UsageEvidence } from '../components/UsageEvidence';
 

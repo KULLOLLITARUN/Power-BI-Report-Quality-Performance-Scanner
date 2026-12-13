@@ -59,10 +59,25 @@ function escapeRe(s: string) {
 
 /** Table names mentioned in a finding's location/evidence/issue text, longest names first so "FactSales" wins over "Sales". */
 export function tablesInText(text: string, tableNames: string[]): string[] {
+  return tablesInTextSorted(text, [...tableNames].sort((a, b) => b.length - a.length));
+}
+
+// findingTargets runs once per finding; sorting every table name each time was a large share of its cost.
+const sortedNames = new WeakMap<object, string[]>();
+function longestFirst(tables: { name: string }[]): string[] {
+  let v = sortedNames.get(tables);
+  if (!v) { v = tables.map((t) => t.name).sort((a, b) => b.length - a.length); sortedNames.set(tables, v); }
+  return v;
+}
+
+function tablesInTextSorted(text: string, longestFirstNames: string[]): string[] {
   if (!text) return [];
   let rest = text;
   const found: string[] = [];
-  for (const name of [...tableNames].sort((a, b) => b.length - a.length)) {
+  for (const name of longestFirstNames) {
+    // The pattern is case-sensitive and needs the literal name, so a plain substring test rules out
+    // nearly every table without building a RegExp (this ran tables x findings times: 30 s on 400 tables).
+    if (!rest.includes(name)) continue;
     const re = new RegExp(`(^|[^\\w])'?${escapeRe(name)}'?(?=$|[^\\w])`, 'g');
     if (re.test(rest)) {
       found.push(name);
@@ -79,8 +94,17 @@ export interface FindingTargets {
   measure: { name: string; table: string } | null;
 }
 
+// Every screen asks for the same finding's targets, several times per render. Callers only read the result.
+const targetCache = new WeakMap<AuditFinding, { scan: ScanResult; v: FindingTargets }>();
 export function findingTargets(f: AuditFinding, scan: ScanResult): FindingTargets {
-  const tableNames = (scan.tables || []).map((t) => t.name);
+  const hit = targetCache.get(f);
+  if (hit && hit.scan === scan) return hit.v;
+  const v = computeFindingTargets(f, scan);
+  targetCache.set(f, { scan, v });
+  return v;
+}
+
+function computeFindingTargets(f: AuditFinding, scan: ScanResult): FindingTargets {
   const text = [f.location, f.evidence, f.issue].filter(Boolean).join('  ');
   const out: FindingTargets = { tables: [], rels: [], page: null, measure: null };
 
@@ -101,7 +125,7 @@ export function findingTargets(f: AuditFinding, scan: ScanResult): FindingTarget
     return out;
   }
 
-  out.tables = tablesInText(text, tableNames);
+  out.tables = tablesInTextSorted(text, longestFirst(scan.tables || []));
   if (out.measure && !out.tables.includes(out.measure.table)) out.tables.push(out.measure.table);
 
   if (f.category === 'model' && out.tables.length >= 2) {
@@ -119,8 +143,10 @@ export function severityIndex(scan: ScanResult, findings: AuditFinding[]) {
   const rels = new Map<string, Severity[]>();
   for (const f of findings) {
     const t = findingTargets(f, scan);
-    for (const name of t.tables) tables.set(name, [...(tables.get(name) ?? []), f.severity]);
-    for (const key of t.rels) rels.set(key, [...(rels.get(key) ?? []), f.severity]);
+    // push, not spread: copying the list per finding made this quadratic on tables with thousands of findings
+    const add = (m: Map<string, Severity[]>, k: string) => { const l = m.get(k); if (l) l.push(f.severity); else m.set(k, [f.severity]); };
+    for (const name of t.tables) add(tables, name);
+    for (const key of t.rels) add(rels, key);
   }
   const collapse = (m: Map<string, Severity[]>) => new Map([...m].map(([k, v]) => [k, worstSeverity(v)!]));
   return { tables: collapse(tables), rels: collapse(rels) };

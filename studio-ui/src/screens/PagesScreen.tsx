@@ -4,7 +4,7 @@ import type { AuditFinding, PageInfo, ScanResult, VisualInfo } from '../types';
 import { findingTargets, readingOrder, visualTables, VISUAL_LIMIT } from '../lib/model';
 import { sortFindings } from '../lib/severity';
 import { sketchKind, sketchRegion, sketchShapes, type SketchKind } from '../lib/visualSketch';
-import { ModelMap } from '../components/ModelMap';
+import { ModelMap } from '../components/LazyViews';
 import { SevMarker, SevTag, useMobile } from '../components/ui';
 
 export const PagesScreen: React.FC<{
